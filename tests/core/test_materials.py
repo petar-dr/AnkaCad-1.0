@@ -6,7 +6,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__)))))
 
-from ankacad.core.materials import azuriraj, normalizuj, normalizuj_api_host, sacuvaj, ucitaj
+from ankacad.core.materials import azuriraj, normalizuj, normalizuj_api_host, sacuvaj, tekstura_url, ucitaj
 
 
 class MaterialsTest(unittest.TestCase):
@@ -20,6 +20,18 @@ class MaterialsTest(unittest.TestCase):
         cist = normalizuj({"decor_code": "U702", "name": "Kašmir", "thickness": 18})
         self.assertEqual(cist["decor_code"], "U702")
         self.assertFalse(cist["texture"])
+
+    def test_tekstura_url(self):
+        self.assertEqual(
+            tekstura_url({"image_url": "/media/panel_catalog/121FS02_18.png"}),
+            "/media/panel_catalog/121FS02_18.jpg",
+        )
+        self.assertEqual(
+            tekstura_url({"image_url": "http://host/media/panel_catalog/U702-ST9_18.png?v=1"}),
+            "http://host/media/panel_catalog/U702-ST9_18.jpg?v=1",
+        )
+        self.assertEqual(tekstura_url({"image_url": ""}), "")
+        self.assertEqual(normalizuj({"decor_code": "A", "texture_local": "a.jpg"})["texture_local"], "a.jpg")
 
     def test_kes(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -5,11 +5,24 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__)))))
 
 from ankacad.core.kant import fmt, prikaz, rastavi, ucitaj, zapis
-from ankacad.core.panel import PanelSpec, dozvoljeni_kant_materijali, proveri, sledeca_oznaka, velicine
+from ankacad.core.panel import (
+    PanelSpec,
+    dozvoljeni_kant_materijali,
+    ose_teksture,
+    proveri,
+    sledeca_oznaka,
+    velicine,
+)
 from ankacad import DATA_DIR
 
 
 class PanelTest(unittest.TestCase):
+    def test_smer_teksture(self):
+        self.assertEqual(ose_teksture("x", "y", True), ("y", "x"))
+        self.assertEqual(ose_teksture("x", "y", True, 1), ("x", "y"))
+        self.assertEqual(ose_teksture("z", "y", False), ("z", "y"))
+        self.assertEqual(ose_teksture("z", "y", False, 1), ("y", "z"))
+
     def test_kutija(self):
         spec = PanelSpec("Ploča", 720, 400, 18, edges={"K1": "1"})
         self.assertEqual(velicine(spec), (720, 400, 18))

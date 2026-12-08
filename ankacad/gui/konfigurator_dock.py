@@ -6,10 +6,10 @@ from ankacad import CACHE_PATH, DATA_DIR
 from ankacad.core.kant import rastavi, ucitaj as ucitaj_kant, zapis
 from ankacad.core.materials import ucitaj as ucitaj_materijale
 from ankacad.core.panel import dozvoljeni_kant_materijali
-from ankacad.gui.panel_dialog import _natpis_materijala, _projekat_dokumenta
+from ankacad.gui.panel_dialog import _ikona_okretanja, _natpis_materijala, _projekat_dokumenta
 from ankacad.gui.project_dialog import _Kocka, _slika_materijala
 from ankacad.objects.assembly import je_sklop
-from ankacad.qt import QtCore, QtWidgets
+from ankacad.qt import QtCore, QtGui, QtWidgets
 
 NASLOV = "Konfigurator"
 _IVICE = ("K1", "K2", "K3", "K4")
@@ -105,6 +105,14 @@ def _otvori(kutija, kljuc):
     return False
 
 
+def _boja_temena():
+    paleta = QtWidgets.QApplication.palette()
+    try:
+        return paleta.color(QtGui.QPalette.ButtonText)
+    except Exception:
+        return paleta.color(QtGui.QPalette.ColorRole.ButtonText)
+
+
 def _uski_combo():
     combo = QtWidgets.QComboBox()
     combo.setMinimumContentsLength(8)
@@ -131,6 +139,13 @@ def _upisi(obj, polja):
         return
     doc.commitTransaction()
     _miruje = False
+    try:
+        from ankacad.objects.panel import je_element, primeni_izgled
+
+        if je_element(obj):
+            primeni_izgled(obj)
+    except Exception:
+        pass
 
 
 class _ElementStrana(QtWidgets.QWidget):
@@ -169,6 +184,18 @@ class _ElementStrana(QtWidgets.QWidget):
         self.kocka = _Kocka()
         self._osvezi_kocku()
         forma.addRow("Materijal:", self._red(self.materijal, self.kocka))
+        self.okreni = QtWidgets.QPushButton("Okreni teksturu")
+        self.okreni.setIcon(_ikona_okretanja(_boja_temena()))
+        self.okreni.setIconSize(QtCore.QSize(18, 18))
+        self.okreni.setLayoutDirection(QtCore.Qt.RightToLeft)
+        self.okreni.setCursor(QtCore.Qt.PointingHandCursor)
+        self.okreni.setSizePolicy(QtWidgets.QSizePolicy.Fixed, QtWidgets.QSizePolicy.Fixed)
+        red_okreta = QtWidgets.QWidget()
+        raspored_okreta = QtWidgets.QHBoxLayout(red_okreta)
+        raspored_okreta.setContentsMargins(0, 0, 0, 0)
+        raspored_okreta.addWidget(self.okreni)
+        raspored_okreta.addStretch(1)
+        forma.addRow(red_okreta)
         spolja.addLayout(forma)
         kant_grupa = QtWidgets.QGroupBox("Kant trake")
         kant_forma = QtWidgets.QFormLayout(kant_grupa)
@@ -206,6 +233,7 @@ class _ElementStrana(QtWidgets.QWidget):
         self.naziv.editingFinished.connect(self._naziv)
         self.duzina.editingFinished.connect(self._duzina)
         self.sirina.editingFinished.connect(self._sirina)
+        self.okreni.clicked.connect(self._okreni_teksturu)
         self.materijal.currentIndexChanged.connect(self._osvezi_kocku)
         self.materijal.currentIndexChanged.connect(self._materijal_promenjen)
 
@@ -330,6 +358,16 @@ class _ElementStrana(QtWidgets.QWidget):
         obj = self._objekat()
         if obj is not None:
             _upisi(obj, {"Width": self.sirina.value()})
+
+    def _okreni_teksturu(self):
+        obj = self._objekat()
+        if obj is None:
+            return
+        from ankacad.objects.panel import osiguraj_svojstva
+
+        osiguraj_svojstva(obj)
+        okret = int(getattr(obj, "TextureTurn", 0) or 0)
+        _upisi(obj, {"TextureTurn": (okret + 1) % 2})
 
     def _materijal_promenjen(self, _indeks=None):
         obj = self._objekat()

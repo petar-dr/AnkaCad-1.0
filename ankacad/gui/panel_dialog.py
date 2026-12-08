@@ -25,12 +25,13 @@ def _fmt_broj(vrednost):
     return str(broj)
 
 
-def _ikona_okretanja():
+def _ikona_okretanja(boja="#1d4e89"):
     pix = QtGui.QPixmap(32, 32)
     pix.fill(QtCore.Qt.transparent)
     slikar = QtGui.QPainter(pix)
     slikar.setRenderHint(QtGui.QPainter.Antialiasing, True)
-    olovka = QtGui.QPen(QtGui.QColor("#1d4e89"), 2.4)
+    boja = QtGui.QColor(boja)
+    olovka = QtGui.QPen(boja, 2.4)
     olovka.setCapStyle(QtCore.Qt.RoundCap)
     olovka.setJoinStyle(QtCore.Qt.RoundJoin)
     slikar.setPen(olovka)
@@ -44,7 +45,7 @@ def _ikona_okretanja():
     dx, dy = math.cos(pravac), -math.sin(pravac)
     vrh = QtCore.QPointF(x + dx * 5.5, y + dy * 5.5)
     bok = QtCore.QPointF(-dy, dx)
-    slikar.setBrush(QtGui.QColor("#1d4e89"))
+    slikar.setBrush(boja)
     slikar.drawPolygon(
         [
             vrh,

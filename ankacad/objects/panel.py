@@ -1,8 +1,12 @@
+import os
+
 import FreeCAD
 import Part
 
+from ankacad import CACHE_PATH, THUMB_DIR
 from ankacad.core.kant import fmt, prikaz, rastavi, zapis
-from ankacad.core.panel import proveri, sledeca_oznaka, velicine
+from ankacad.core.materials import lokalna_tekstura, ucitaj
+from ankacad.core.panel import ose_teksture, proveri, sledeca_oznaka, velicine
 
 _IVICE = ("EdgeK1", "EdgeK2", "EdgeK3", "EdgeK4")
 
@@ -50,6 +54,8 @@ def osiguraj_svojstva(obj):
         ("MaterialMaker", "Proizvođač"),
     ):
         _svojstvo(obj, "App::PropertyString", ime, "AnkaCad Materijal", opis, "")
+    _svojstvo(obj, "App::PropertyString", "MaterialTexture", "AnkaCad Materijal", "JPEG tekstura za 3D", "")
+    _svojstvo(obj, "App::PropertyInteger", "TextureTurn", "AnkaCad Materijal", "Okret teksture u 3D, 0 ili 1", 0)
     _svojstvo(obj, "App::PropertyColor", "Color", "AnkaCad", "Boja u 3D", (0.86, 0.82, 0.74))
 
 
@@ -212,19 +218,200 @@ def uskladi_kutiju(body):
     kutija.Height = sz
 
 
+def _nadji_materijal(body):
+    ident = str(getattr(body, "MaterialId", "") or "")
+    sifra = str(getattr(body, "MaterialCode", "") or "")
+    if not ident and not sifra:
+        return None
+    try:
+        debljina = _mm(body.Thickness)
+    except Exception:
+        debljina = 0
+    for materijal in ucitaj(CACHE_PATH).get("materijali") or []:
+        if ident and str(materijal.get("id") or "") == ident:
+            return materijal
+        if not sifra or str(materijal.get("decor_code") or "") != sifra:
+            continue
+        try:
+            njihova = float(materijal.get("thickness") or 0)
+        except (TypeError, ValueError):
+            njihova = 0
+        if debljina and njihova and abs(njihova - debljina) > 0.2:
+            continue
+        return materijal
+    return None
+
+
+def _putanja_teksture(body):
+    upisano = str(getattr(body, "MaterialTexture", "") or "").strip()
+    if upisano and os.path.isfile(upisano):
+        return upisano
+    materijal = _nadji_materijal(body)
+    if not materijal:
+        return ""
+    return lokalna_tekstura(materijal, THUMB_DIR)
+
+
+def _ime_cvora(cvor):
+    try:
+        return str(cvor.getName().getString())
+    except Exception:
+        try:
+            return str(cvor.getName())
+        except Exception:
+            return ""
+
+
+def _skloni_cvor(koren, ime):
+    if koren is None:
+        return
+    try:
+        broj = koren.getNumChildren()
+    except Exception:
+        return
+    for indeks in range(broj - 1, -1, -1):
+        dete = koren.getChild(indeks)
+        if _ime_cvora(dete) == ime:
+            koren.removeChild(indeks)
+            continue
+        _skloni_cvor(dete, ime)
+
+
+def _vektor_ose(osa, duzina):
+    vektor = [0.0, 0.0, 0.0]
+    if osa not in ("x", "y", "z") or duzina <= 0:
+        return None
+    vektor["xyz".index(osa)] = 1.0 / duzina
+    return vektor
+
+
+def _coin_enum(vrednost, podrazumevano):
+    try:
+        broj = int(vrednost)
+    except (TypeError, ValueError):
+        return podrazumevano
+    if broj < 0 or broj > 20:
+        return podrazumevano
+    return broj
+
+
+_coin = None
+
+
+def _ucitaj_coin():
+    """Coin mora biti uvezen pre čitanja RootNode, inače FreeCAD javi da SWIG biblioteka nije učitana."""
+    global _coin
+    if _coin is not None:
+        return _coin
+    try:
+        from pivy import coin
+    except Exception:
+        return None
+    _coin = coin
+    return _coin
+
+
+def _postavi_cvorove(coin, koren, putanja, osa_s, osa_t, sx, sy, sz):
+    _skloni_cvor(koren, "AnkaCadTekstura")
+    _skloni_cvor(koren, "AnkaCadTeksturaKoord")
+    if not putanja:
+        return
+    tekstura = coin.SoTexture2()
+    tekstura.setName("AnkaCadTekstura")
+    tekstura.filename.setValue(putanja)
+    tekstura.model.setValue(_coin_enum(getattr(coin.SoTexture2, "MODULATE", 0), 0))
+    tekstura.wrapS.setValue(_coin_enum(coin.SoTexture2.CLAMP, 1))
+    tekstura.wrapT.setValue(_coin_enum(coin.SoTexture2.CLAMP, 1))
+    mere = {"x": sx, "y": sy, "z": sz}
+    smer_s = _vektor_ose(osa_s, mere.get(osa_s, 0))
+    smer_t = _vektor_ose(osa_t, mere.get(osa_t, 0))
+    if smer_s and smer_t:
+        koordinate = coin.SoTextureCoordinatePlane()
+        koordinate.setName("AnkaCadTeksturaKoord")
+        koordinate.directionS.setValue(*smer_s)
+        koordinate.directionT.setValue(*smer_t)
+        koren.insertChild(koordinate, 0)
+    koren.insertChild(tekstura, 0)
+
+
+_izgled = False
+
+
+def primeni_izgled(body):
+    global _izgled
+    if _izgled or not je_element(body):
+        return
+    _izgled = True
+    try:
+        _primeni_izgled(body)
+    except Exception:
+        pass
+    finally:
+        _izgled = False
+
+
+def _primeni_izgled(body):
+    osiguraj_svojstva(body)
+    putanja = _putanja_teksture(body)
+    if putanja and str(body.MaterialTexture or "") != putanja:
+        body.MaterialTexture = putanja
+    try:
+        sx, sy, sz = velicine(_spec_iz_objekta(body))
+        duzina_osa = str(body.AxisLength or "x")
+        sirina_osa = str(body.AxisWidth or "y")
+    except Exception:
+        sx = sy = sz = 0
+        duzina_osa, sirina_osa = "x", "y"
+    try:
+        okret = int(body.TextureTurn or 0)
+    except Exception:
+        okret = 0
+    osa_s, osa_t = ose_teksture(
+        duzina_osa,
+        sirina_osa,
+        bool((_nadji_materijal(body) or {}).get("texture")),
+        okret,
+    )
+    coin = _ucitaj_coin()
+    for objekat in (body, _kutija(body)):
+        if objekat is None:
+            continue
+        prikaz = getattr(objekat, "ViewObject", None)
+        if prikaz is None:
+            continue
+        try:
+            prikaz.ShapeColor = (1.0, 1.0, 1.0) if putanja else body.Color
+        except Exception:
+            pass
+        if coin is None:
+            continue
+        try:
+            koren = prikaz.RootNode
+        except Exception:
+            continue
+        if koren is None:
+            continue
+        try:
+            _postavi_cvorove(coin, koren, putanja, osa_s, osa_t, sx, sy, sz)
+        except Exception:
+            pass
+
+
 class _Uskladjivac:
     def slotChangedObject(self, obj, prop):
-        if getattr(obj, "TypeId", "") != "PartDesign::Body":
+        if not je_element(obj):
             return
         if prop in ("Length", "Width", "Thickness", "AxisLength", "AxisWidth"):
             uskladi_kutiju(obj)
+            primeni_izgled(obj)
             return
-        if prop != "Color":
-            return
-        try:
-            obj.ViewObject.ShapeColor = obj.Color
-        except Exception:
-            pass
+        if prop in ("Color", "MaterialTexture", "MaterialId", "MaterialCode", "TextureTurn"):
+            primeni_izgled(obj)
+
+    def slotFinishRestoreDocument(self, doc):
+        for obj in getattr(doc, "Objects", []) or []:
+            if je_element(obj):
+                primeni_izgled(obj)
 
 
 _POSMATRAC = None
@@ -265,6 +452,7 @@ def napravi(doc, spec):
     body.MaterialCode = str(materijal.get("decor_code") or "")
     body.MaterialName = str(materijal.get("name") or "")
     body.MaterialMaker = str(materijal.get("manufacturer") or "")
+    body.MaterialTexture = lokalna_tekstura(materijal, THUMB_DIR)
     sx, sy, sz = velicine(spec)
     kutija = body.newObject("PartDesign::AdditiveBox", "Kutija")
     kutija.Label = "Oblik"
@@ -275,11 +463,7 @@ def napravi(doc, spec):
     kutija.Length = sx
     kutija.Width = sy
     kutija.Height = sz
-    if getattr(body, "ViewObject", None) is not None:
-        try:
-            body.ViewObject.ShapeColor = body.Color
-        except Exception:
-            pass
+    primeni_izgled(body)
     return body
 
 

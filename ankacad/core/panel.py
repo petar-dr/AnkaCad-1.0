@@ -63,6 +63,20 @@ def proveri(spec):
     return spec
 
 
+def ose_teksture(axis_length, axis_width, ima_smer, okret=0):
+    """S i T ose slike. Žica na fotografiji je uspravna; smer materijala je vodi duž dužine.
+
+    okret 1 okreće tu orijentaciju za 90 stepeni i ne menja dužinu ni širinu ploče.
+    """
+    if ima_smer:
+        osa_s, osa_t = axis_width, axis_length
+    else:
+        osa_s, osa_t = axis_length, axis_width
+    if int(okret or 0) % 2:
+        return osa_t, osa_s
+    return osa_s, osa_t
+
+
 def velicine(spec):
     """Vraća (sx, sy, sz) kutije u milimetrima."""
     proveri(spec)

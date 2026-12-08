@@ -1,5 +1,5 @@
 {
-  "azurirano": "2026-12-06T14:04:07",
+  "azurirano": "2026-12-08T15:58:08",
   "materijali": [
     {
       "id": "01a204c2-0f3f-71eb-bef6-79c00b4078c9",
@@ -11,9 +11,10 @@
       "thickness": 4,
       "texture": false,
       "created_by": "superadmin",
-      "image_url": "/media/panel_catalog/0401000_4.png",
+      "image_url": "/media/panel_catalog/0401000_4.jpg",
       "thumb_url": "/media/panel_catalog/0401000_4_thumb.webp",
       "thumb_local": "01a204c2-0f3f-71eb-bef6-79c00b4078c9.webp",
+      "texture_local": "01a204c2-0f3f-71eb-bef6-79c00b4078c9.jpg",
       "color": null
     },
     {
@@ -26,14 +27,15 @@
       "thickness": 18,
       "texture": false,
       "created_by": "superadmin",
-      "image_url": "/media/panel_catalog/121FS02_18.png",
+      "image_url": "/media/panel_catalog/121FS02_18.jpg",
       "thumb_url": "/media/panel_catalog/121FS02_18_thumb.webp",
       "thumb_local": "01a107e7-ef0d-70ad-8c51-7cd7863f7591.webp",
+      "texture_local": "01a107e7-ef0d-70ad-8c51-7cd7863f7591.jpg",
       "color": null
     },
     {
       "id": "01a15570-c280-70ba-a641-86c552d9b57d",
-      "decor_code": "F206-ST9",
+      "decor_code": "F206ST9",
       "name": "Pietra Grigia Crna",
       "manufacturer": "Egger",
       "length": 2800,
@@ -41,14 +43,15 @@
       "thickness": 18,
       "texture": true,
       "created_by": "superadmin",
-      "image_url": "/media/panel_catalog/F206-ST9_18.png",
-      "thumb_url": "/media/panel_catalog/F206-ST9_18_thumb.webp",
+      "image_url": "/media/panel_catalog/F206ST9_18.jpg",
+      "thumb_url": "/media/panel_catalog/F206ST9_18_thumb.webp",
       "thumb_local": "01a15570-c280-70ba-a641-86c552d9b57d.webp",
+      "texture_local": "01a15570-c280-70ba-a641-86c552d9b57d.jpg",
       "color": null
     },
     {
       "id": "01a1556b-daf5-7288-b799-e3b5106a0642",
-      "decor_code": "H1180-ST37",
+      "decor_code": "H1180ST37",
       "name": "Hrast Halifax natur",
       "manufacturer": "Egger",
       "length": 2800,
@@ -56,14 +59,15 @@
       "thickness": 18,
       "texture": true,
       "created_by": "superadmin",
-      "image_url": "/media/panel_catalog/H1180-ST37_18.png",
-      "thumb_url": "/media/panel_catalog/H1180-ST37_18_thumb.webp",
+      "image_url": "/media/panel_catalog/H1180ST37_18.jpg",
+      "thumb_url": "/media/panel_catalog/H1180ST37_18_thumb.webp",
       "thumb_local": "01a1556b-daf5-7288-b799-e3b5106a0642.webp",
+      "texture_local": "01a1556b-daf5-7288-b799-e3b5106a0642.jpg",
       "color": null
     },
     {
       "id": "01a1556d-557a-77b4-8d76-f755fc1215c9",
-      "decor_code": "U702-ST9",
+      "decor_code": "U702ST9",
       "name": "Kašmir Siva",
       "manufacturer": "Egger",
       "length": 2800,
@@ -71,9 +75,10 @@
       "thickness": 18,
       "texture": false,
       "created_by": "superadmin",
-      "image_url": "/media/panel_catalog/U702-ST9_18.png",
-      "thumb_url": "/media/panel_catalog/U702-ST9_18_thumb.webp",
+      "image_url": "/media/panel_catalog/U702ST9_18.jpg",
+      "thumb_url": "/media/panel_catalog/U702ST9_18_thumb.webp",
       "thumb_local": "01a1556d-557a-77b4-8d76-f755fc1215c9.webp",
+      "texture_local": "01a1556d-557a-77b4-8d76-f755fc1215c9.jpg",
       "color": null
     }
   ]

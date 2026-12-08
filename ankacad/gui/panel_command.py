@@ -2,8 +2,8 @@ import FreeCAD
 import FreeCADGui
 
 from ankacad.gui.panel_dialog import PanelDijalog
-from ankacad.objects.panel import napravi
-from ankacad.qt import QtWidgets
+from ankacad.objects.panel import napravi, primeni_izgled
+from ankacad.qt import QtCore, QtWidgets
 
 COMMAND = "AnkaCad1_Element"
 NATPIS = "Element"
@@ -28,13 +28,15 @@ class PanelKomanda:
         doc = FreeCAD.ActiveDocument or FreeCAD.newDocument("AnkaCad")
         doc.openTransaction("Element")
         try:
-            napravi(doc, spec)
+            telo = napravi(doc, spec)
             doc.recompute()
         except Exception as greska:
             doc.abortTransaction()
             QtWidgets.QMessageBox.warning(FreeCADGui.getMainWindow(), "Element", str(greska))
             return
         doc.commitTransaction()
+        primeni_izgled(telo)
+        QtCore.QTimer.singleShot(0, lambda objekat=telo: primeni_izgled(objekat))
         from ankacad.gui.konfigurator_dock import zakazi_osvezi
 
         zakazi_osvezi()

@@ -180,6 +180,7 @@ def normalizuj(stavka):
         "image_url": _izvuci_url(stavka, "image_url", "image"),
         "thumb_url": _izvuci_url(stavka, "thumb_url", "thumbnail_url", "thumbnail"),
         "thumb_local": str(stavka.get("thumb_local") or ""),
+        "texture_local": str(stavka.get("texture_local") or ""),
         "color": stavka.get("color")
         or stavka.get("hex")
         or stavka.get("hex_color")
@@ -301,6 +302,82 @@ def ucitaj_thumb_bajtove(url, thumb_dir, timeout=15):
         return b""
 
 
+def tekstura_url(materijal):
+    """Ista putanja kao puna slika, sa nastavkom .jpg."""
+    sirovo = str((materijal or {}).get("image_url") or "").strip()
+    if not sirovo:
+        return ""
+    put, _, upit = sirovo.partition("?")
+    nisko = put.lower()
+    if nisko.endswith(".jpeg"):
+        put = put[:-5] + ".jpg"
+    elif not nisko.endswith(".jpg"):
+        kosa = max(put.rfind("/"), put.rfind("\\"))
+        tacka = put.rfind(".")
+        if tacka > kosa:
+            put = put[:tacka]
+        put += ".jpg"
+    if upit:
+        return put + "?" + upit
+    return put
+
+
+def ime_teksture(materijal):
+    osnova = _thumb_osnova(materijal)
+    if not osnova:
+        return ""
+    return osnova + ".jpg"
+
+
+def lokalna_tekstura(materijal, thumb_dir):
+    for ime in (str((materijal or {}).get("texture_local") or ""), ime_teksture(materijal)):
+        if not ime:
+            continue
+        put = ime if os.path.isabs(ime) else os.path.join(thumb_dir, os.path.basename(ime))
+        if os.path.isfile(put) and os.path.getsize(put) > 0:
+            return put
+    return ""
+
+
+def _preuzmi_bajtove(url, timeout=20):
+    if not url:
+        return b""
+    try:
+        req = urllib.request.Request(
+            url,
+            headers={"User-Agent": "AnkaCad", "Accept": "image/jpeg"},
+        )
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return resp.read() or b""
+    except Exception:
+        return b""
+
+
+def _upisi_teksturu(materijal, data, thumb_dir):
+    if not data or data[:3] != b"\xff\xd8\xff":
+        return ""
+    ime = ime_teksture(materijal)
+    if not ime:
+        return ""
+    os.makedirs(thumb_dir, exist_ok=True)
+    put = os.path.join(thumb_dir, ime)
+    with open(put, "wb") as fajl:
+        fajl.write(data)
+    materijal["texture_local"] = ime
+    return ime
+
+
+def preuzmi_teksture(host, materijali, thumb_dir):
+    for materijal in materijali or []:
+        url = apsolutni_url(tekstura_url(materijal), host)
+        if not url:
+            continue
+        _upisi_teksturu(materijal, _preuzmi_bajtove(url), thumb_dir)
+        if not materijal.get("texture_local") and lokalna_tekstura(materijal, thumb_dir):
+            materijal["texture_local"] = os.path.basename(lokalna_tekstura(materijal, thumb_dir))
+    return materijali
+
+
 def preuzmi_thumbove(host, materijali, thumb_dir):
     for m in materijali or []:
         if lokalni_thumb(m, thumb_dir, host):
@@ -321,4 +398,5 @@ def azuriraj(host, username, password, cache_path, thumb_dir, transport=None):
     materijali = preuzmi_katalog(host, token, transport=transport)
     if transport is None:
         preuzmi_thumbove(host, materijali, thumb_dir)
+        preuzmi_teksture(host, materijali, thumb_dir)
     return sacuvaj(cache_path, materijali)

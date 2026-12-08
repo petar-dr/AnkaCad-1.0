@@ -558,6 +558,20 @@ class MaterijaliDijalog(QtWidgets.QDialog):
             self.api_host.blockSignals(False)
         return host
 
+    def _osvezi_teksture(self):
+        try:
+            import FreeCAD
+
+            from ankacad.objects.panel import je_element, primeni_izgled
+        except Exception:
+            return
+        doc = FreeCAD.ActiveDocument
+        if doc is None:
+            return
+        for obj in doc.Objects:
+            if je_element(obj):
+                primeni_izgled(obj)
+
     def _azuriraj(self):
         self._sacuvaj_api_host()
         login = LoginDijalog(self)
@@ -574,6 +588,7 @@ class MaterijaliDijalog(QtWidgets.QDialog):
             zapis = azuriraj(host, v["username"], v["password"], CACHE_PATH, THUMB_DIR)
             sacuvaj_username(v["username"])
             self._popuni(zapis)
+            self._osvezi_teksture()
             QtWidgets.QMessageBox.information(
                 self,
                 "Materijali",
