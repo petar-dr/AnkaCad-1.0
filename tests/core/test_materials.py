@@ -1,0 +1,54 @@
+import json
+import os
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__)))))
+
+from ankacad.core.materials import azuriraj, normalizuj, normalizuj_api_host, sacuvaj, ucitaj
+
+
+class MaterialsTest(unittest.TestCase):
+    def test_host(self):
+        self.assertEqual(normalizuj_api_host("192.168.1.58:8742"), "http://192.168.1.58:8742")
+        self.assertEqual(normalizuj_api_host("http://host/"), "http://host")
+        self.assertTrue(normalizuj_api_host("").startswith("http://"))
+
+    def test_normalizuj_odbacuje_prazno(self):
+        self.assertIsNone(normalizuj("nije dict"))
+        cist = normalizuj({"decor_code": "U702", "name": "Kašmir", "thickness": 18})
+        self.assertEqual(cist["decor_code"], "U702")
+        self.assertFalse(cist["texture"])
+
+    def test_kes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            put = os.path.join(tmp, "materijali.json")
+            sacuvaj(put, [{"decor_code": "A", "name": "Jedan"}], azurirano="2026-01-01T10:00:00")
+            zapis = ucitaj(put)
+            self.assertEqual(zapis["azurirano"], "2026-01-01T10:00:00")
+            self.assertEqual(zapis["materijali"][0]["decor_code"], "A")
+
+    def test_azuriraj_lažni_transport(self):
+        pozivi = []
+
+        def transport(method, url, body, headers):
+            pozivi.append((method, url))
+            if url.endswith("/users/login"):
+                return 200, json.dumps({"access_token": "t"})
+            return 200, json.dumps({"data": [
+                {"id": "1", "decor_code": "B", "name": "Dva", "thickness": 18, "manufacturer": "Egger"},
+                {"decor_code": ""},
+            ]})
+
+        with tempfile.TemporaryDirectory() as tmp:
+            put = os.path.join(tmp, "materijali.json")
+            zapis = azuriraj("http://host", "ana", "tajna", put, os.path.join(tmp, "thumbs"), transport)
+        self.assertEqual(len(zapis["materijali"]), 1)
+        self.assertEqual(zapis["materijali"][0]["decor_code"], "B")
+        self.assertEqual(pozivi[0][0], "POST")
+        self.assertIn("/warehouse/panel-catalog/getAll", pozivi[1][1])
+
+
+if __name__ == "__main__":
+    unittest.main()

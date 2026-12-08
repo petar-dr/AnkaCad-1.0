@@ -1,0 +1,22 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+
+# FreeCAD nacrti i rezervne kopije
+*.FCStd
+*.FCStd1
+*.FCBak
+*.fcstd
+*.fcbak
+
+# preuzete sličice materijala
+data/thumbs/
+
+.DS_Store
+Thumbs.db
+*~

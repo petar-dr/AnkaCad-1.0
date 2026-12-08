@@ -1,0 +1,67 @@
+import json
+import os
+import sqlite3
+import tempfile
+import unittest
+
+from ankacad.core.project import (
+    ime_dokumenta,
+    obavezno_popunjeno,
+    rastavi_dodatni,
+    spoji_dodatni,
+    ucitaj_sifarnik,
+)
+
+
+class ProjectTest(unittest.TestCase):
+    def test_ime_dokumenta(self):
+        self.assertEqual(ime_dokumenta("Kuhinja", "P-01"), "Kuhinja_P-01")
+        self.assertEqual(ime_dokumenta("Kuhinja", "  "), "Kuhinja")
+        self.assertEqual(ime_dokumenta("  ", "Hodnik"), "Projekat_Hodnik")
+
+    def test_obavezno_popunjeno(self):
+        self.assertFalse(obavezno_popunjeno(None))
+        self.assertFalse(obavezno_popunjeno({"name": "Hodnik", "carcass_material": "", "front_material": "Front"}))
+        self.assertFalse(obavezno_popunjeno({"name": "  ", "carcass_material": "Korpus", "front_material": "Front"}))
+        self.assertTrue(
+            obavezno_popunjeno({"name": "Hodnik", "carcass_material": "Korpus", "front_material": "Front"})
+        )
+
+    def test_dodatni_materijal(self):
+        self.assertEqual(spoji_dodatni("Leđa", "HDF beli"), "Leđa: HDF beli")
+        self.assertEqual(spoji_dodatni("", "HDF beli"), "HDF beli")
+        self.assertEqual(spoji_dodatni("Sokla", ""), "")
+        self.assertEqual(rastavi_dodatni("Leđa: HDF beli"), ("Leđa", "HDF beli"))
+        self.assertEqual(rastavi_dodatni("HDF beli"), ("", "HDF beli"))
+
+    def test_sifarnik_json(self):
+        with tempfile.TemporaryDirectory() as folder:
+            putanja = os.path.join(folder, "materijali.json")
+            with open(putanja, "w", encoding="utf-8") as f:
+                json.dump(
+                    {"materijali": [{"decor_code": "121FS02", "name": "Hladno Bela Kora", "thickness": 18}]},
+                    f,
+                )
+            stavke = ucitaj_sifarnik(folder)
+            self.assertEqual(stavke[0]["decor_code"], "121FS02")
+
+    def test_sifarnik_sqlite(self):
+        with tempfile.TemporaryDirectory() as folder:
+            putanja = os.path.join(folder, "materials.db")
+            veza = sqlite3.connect(putanja)
+            veza.execute("CREATE TABLE materials (decor_code TEXT, name TEXT, thickness REAL)")
+            veza.execute("INSERT INTO materials VALUES ('U702', 'Kašmir', 18)")
+            veza.commit()
+            veza.close()
+            stavke = ucitaj_sifarnik(folder)
+            self.assertEqual(stavke[0]["name"], "Kašmir")
+
+    def test_rezerva(self):
+        with tempfile.TemporaryDirectory() as folder:
+            stavke = ucitaj_sifarnik(folder)
+            self.assertTrue(stavke)
+            self.assertTrue(any(m.get("decor_code") == "U702" for m in stavke))
+
+
+if __name__ == "__main__":
+    unittest.main()

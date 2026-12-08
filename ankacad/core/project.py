@@ -1,0 +1,140 @@
+import os
+import sqlite3
+
+from ankacad.core.materials import normalizuj, ucitaj
+
+PODRAZUMEVANI_NAZIV = "Projekat"
+
+_REZERVA = (
+    {"decor_code": "U702", "name": "Kašmir", "thickness": 18},
+    {"decor_code": "W980", "name": "Bela", "thickness": 18},
+    {"decor_code": "HDF", "name": "HDF beli", "thickness": 3},
+)
+
+
+def natpis_materijala(materijal):
+    sifra = str((materijal or {}).get("decor_code") or "").strip()
+    naziv = str((materijal or {}).get("name") or "").strip()
+    tekst = f"{sifra}  {naziv}".strip()
+    try:
+        debljina = float((materijal or {}).get("thickness") or 0)
+    except (TypeError, ValueError):
+        debljina = 0
+    if debljina > 0:
+        broj = str(int(debljina)) if debljina == int(debljina) else str(debljina)
+        tekst = f"{tekst}  ({broj} mm)".strip()
+    return tekst or "Materijal"
+
+
+def ime_dokumenta(naziv, pozicija=""):
+    """Ime dokumenta: naziv, ili naziv_pozicija kad je pozicija upisana."""
+    naziv = (naziv or "").strip() or PODRAZUMEVANI_NAZIV
+    pozicija = (pozicija or "").strip()
+    if pozicija:
+        return f"{naziv}_{pozicija}"
+    return naziv
+
+
+def obavezno_popunjeno(podaci):
+    """Naziv, materijal korpusa i materijal frontova su upisani."""
+    if not podaci:
+        return False
+    return all(
+        str(podaci.get(kljuc) or "").strip()
+        for kljuc in ("name", "carcass_material", "front_material")
+    )
+
+
+def spoji_dodatni(uloga, naziv):
+    uloga = (uloga or "").strip()
+    naziv = (naziv or "").strip()
+    if not naziv:
+        return ""
+    if uloga:
+        return f"{uloga}: {naziv}"
+    return naziv
+
+
+def rastavi_dodatni(tekst):
+    tekst = (tekst or "").strip()
+    if ": " in tekst:
+        uloga, naziv = tekst.split(": ", 1)
+        return uloga.strip(), naziv.strip()
+    return "", tekst
+
+
+def _cist_spisak(stavke):
+    cisto = []
+    vidjeno = set()
+    for stavka in stavke or []:
+        materijal = normalizuj(stavka) if not isinstance(stavka, dict) or "decor_code" not in stavka else stavka
+        if not isinstance(materijal, dict):
+            continue
+        if "decor_code" not in materijal:
+            materijal = normalizuj(materijal)
+        if not materijal:
+            continue
+        natpis = natpis_materijala(materijal)
+        if natpis in vidjeno:
+            continue
+        vidjeno.add(natpis)
+        cisto.append(materijal)
+    return cisto
+
+
+def _iz_json(putanja):
+    if not putanja or not os.path.isfile(putanja):
+        return []
+    return _cist_spisak(ucitaj(putanja).get("materijali") or [])
+
+
+def _iz_sqlite(putanja):
+    if not putanja or not os.path.isfile(putanja):
+        return []
+    try:
+        veza = sqlite3.connect(putanja)
+        veza.row_factory = sqlite3.Row
+        kurzor = veza.cursor()
+        tabele = [
+            red[0]
+            for red in kurzor.execute("SELECT name FROM sqlite_master WHERE type='table'")
+        ]
+        ime = next((t for t in tabele if t.lower() in ("materials", "materijali", "material")), "")
+        if not ime:
+            veza.close()
+            return []
+        kolone = [red[1].lower() for red in kurzor.execute(f"PRAGMA table_info({ime})")]
+        sifra = next((k for k in ("decor_code", "code", "sifra") if k in kolone), "")
+        naziv = next((k for k in ("name", "naziv") if k in kolone), "")
+        debljina = next((k for k in ("thickness", "debljina") if k in kolone), "")
+        if not naziv and not sifra:
+            veza.close()
+            return []
+        polja = [p for p in (sifra, naziv, debljina) if p]
+        redovi = kurzor.execute(f"SELECT {', '.join(polja)} FROM {ime}").fetchall()
+        veza.close()
+    except Exception:
+        return []
+    stavke = []
+    for red in redovi:
+        stavke.append(
+            {
+                "decor_code": red[sifra] if sifra else "",
+                "name": red[naziv] if naziv else "",
+                "thickness": red[debljina] if debljina else None,
+            }
+        )
+    return _cist_spisak(stavke)
+
+
+def ucitaj_sifarnik(data_dir):
+    """Lokalni šifarnik: materials.db, materials.json, pa materijali.json. Inače rezerva."""
+    for ucitavac, ime in (
+        (_iz_sqlite, "materials.db"),
+        (_iz_json, "materials.json"),
+        (_iz_json, "materijali.json"),
+    ):
+        stavke = ucitavac(os.path.join(data_dir or "", ime))
+        if stavke:
+            return stavke
+    return _cist_spisak(_REZERVA)
