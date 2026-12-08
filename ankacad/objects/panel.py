@@ -3,8 +3,8 @@ import os
 import FreeCAD
 import Part
 
-from ankacad import CACHE_PATH, THUMB_DIR
-from ankacad.core.kant import fmt, prikaz, rastavi, zapis
+from ankacad import CACHE_PATH, DATA_DIR, THUMB_DIR
+from ankacad.core.kant import fmt, kutije, prikaz, rastavi, ucitaj as ucitaj_kant, zapis
 from ankacad.core.materials import lokalna_tekstura, ucitaj
 from ankacad.core.panel import ose_teksture, proveri, sledeca_oznaka, velicine
 
@@ -54,7 +54,15 @@ def osiguraj_svojstva(obj):
         ("MaterialMaker", "Proizvođač"),
     ):
         _svojstvo(obj, "App::PropertyString", ime, "AnkaCad Materijal", opis, "")
+    _svojstvo(obj, "App::PropertyString", "MaterialSlot", "AnkaCad Materijal", "Stavka materijala u projektu", "")
     _svojstvo(obj, "App::PropertyString", "MaterialTexture", "AnkaCad Materijal", "JPEG tekstura za 3D", "")
+    for kljuc in ("K1", "K2", "K3", "K4"):
+        _svojstvo(obj, "App::PropertyString", f"EdgeSlot{kljuc}", "AnkaCad Kant", "Stavka materijala ivice u projektu", "")
+    for ime in ("MaterialSlot", "EdgeSlotK1", "EdgeSlotK2", "EdgeSlotK3", "EdgeSlotK4"):
+        try:
+            obj.setEditorMode(ime, 2)
+        except Exception:
+            pass
     _svojstvo(obj, "App::PropertyInteger", "TextureTurn", "AnkaCad Materijal", "Okret teksture u 3D, 0 ili 1", 0)
     _svojstvo(obj, "App::PropertyColor", "Color", "AnkaCad", "Boja u 3D", (0.86, 0.82, 0.74))
 
@@ -243,13 +251,14 @@ def _nadji_materijal(body):
 
 
 def _putanja_teksture(body):
+    """Slika ide iz trenutnog materijala. Stara putanja ostaje samo ako materijal nije u katalogu."""
+    materijal = _nadji_materijal(body)
+    if materijal:
+        return lokalna_tekstura(materijal, THUMB_DIR)
     upisano = str(getattr(body, "MaterialTexture", "") or "").strip()
     if upisano and os.path.isfile(upisano):
         return upisano
-    materijal = _nadji_materijal(body)
-    if not materijal:
-        return ""
-    return lokalna_tekstura(materijal, THUMB_DIR)
+    return ""
 
 
 def _ime_cvora(cvor):
@@ -334,12 +343,500 @@ def _postavi_cvorove(coin, koren, putanja, osa_s, osa_t, sx, sy, sz):
     koren.insertChild(tekstura, 0)
 
 
+def _podesavanja_kanta():
+    return ucitaj_kant(os.path.join(DATA_DIR, "kant.json"))
+
+
+def _rgb_objekta(boja, podrazumevano=(0.86, 0.82, 0.74)):
+    try:
+        if hasattr(boja, "r"):
+            return (float(boja.r), float(boja.g), float(boja.b))
+        return (float(boja[0]), float(boja[1]), float(boja[2]))
+    except Exception:
+        return podrazumevano
+
+
+def _materijal_po_sifri(sifra):
+    sifra = str(sifra or "").strip()
+    if not sifra:
+        return None
+    for materijal in ucitaj(CACHE_PATH).get("materijali") or []:
+        if str(materijal.get("decor_code") or "") == sifra:
+            return materijal
+    return None
+
+
+def _izgled_ivice(body, oznaka):
+    """Boja ili tekstura materijala ivice. Bez šifre ostaje materijal ploče."""
+    sifra, _debljina = rastavi(getattr(body, f"Edge{oznaka}", ""))
+    materijal = _materijal_po_sifri(sifra) or _nadji_materijal(body)
+    putanja = lokalna_tekstura(materijal, THUMB_DIR) if materijal else ""
+    boja = None
+    if materijal and materijal.get("color"):
+        try:
+            from ankacad.core.kant import _rgb
+
+            boja = tuple(_rgb(materijal.get("color"), _rgb_objekta(getattr(body, "Color", None))))
+        except Exception:
+            boja = None
+    if boja is None:
+        boja = _rgb_objekta(getattr(body, "Color", None))
+    return boja, putanja or "", bool((materijal or {}).get("texture"))
+
+
+def _debljine_traka(body):
+    trake = {}
+    for kljuc in ("K1", "K2", "K3", "K4"):
+        _sifra, debljina = rastavi(getattr(body, f"Edge{kljuc}", ""))
+        try:
+            broj = float(str(debljina).replace(",", ".")) if debljina else 0.0
+        except (TypeError, ValueError):
+            broj = 0.0
+        trake[kljuc] = broj if broj > 0 else 0.0
+    return trake
+
+
+def _u_ose(osa_duzine, osa_sirine, od_d, od_s, od_t, sd, ss, st):
+    osa_debljine = ({"x", "y", "z"} - {osa_duzine, osa_sirine}).pop()
+    polozaj = {osa_duzine: od_d, osa_sirine: od_s, osa_debljine: od_t}
+    velicina = {osa_duzine: sd, osa_sirine: ss, osa_debljine: st}
+    return polozaj["x"], polozaj["y"], polozaj["z"], velicina["x"], velicina["y"], velicina["z"]
+
+
+def _linija_elementa(body):
+    boja = (0.0, 0.0, 0.0)
+    debljina = 2.0
+    prikaz = getattr(body, "ViewObject", None)
+    if prikaz is None:
+        return boja, debljina
+    try:
+        linija = prikaz.LineColor
+        boja = (float(linija[0]), float(linija[1]), float(linija[2]))
+    except Exception:
+        pass
+    try:
+        debljina = float(prikaz.LineWidth or 2)
+    except Exception:
+        pass
+    return boja, debljina if debljina > 0 else 2.0
+
+
+def _ivice_kocke(coin, body, sx, sy, sz):
+    """Crne ivice, deblje od ivica elementa da traka ostane uočljiva."""
+    _boja, debljina = _linija_elementa(body)
+    boja = (0.0, 0.0, 0.0)
+    debljina = max(debljina * 3.0, 8.0)
+    omot = coin.SoSeparator()
+    try:
+        ispred = coin.SoPolygonOffset()
+        ispred.factor.setValue(-3.0)
+        ispred.units.setValue(-3.0)
+        ispred.on.setValue(True)
+        omot.addChild(ispred)
+    except Exception:
+        pass
+    stil = coin.SoDrawStyle()
+    stil.style.setValue(_coin_enum(getattr(coin.SoDrawStyle, "LINES", 1), 1))
+    stil.lineWidth.setValue(debljina)
+    omot.addChild(stil)
+    try:
+        svetlo = coin.SoLightModel()
+        svetlo.model.setValue(_coin_enum(getattr(coin.SoLightModel, "BASE_COLOR", 1), 1))
+        omot.addChild(svetlo)
+    except Exception:
+        pass
+    try:
+        osnovna = coin.SoBaseColor()
+        osnovna.rgb.setValue(*boja)
+        omot.addChild(osnovna)
+    except Exception:
+        materijal = coin.SoMaterial()
+        materijal.diffuseColor.setValue(*boja)
+        materijal.emissiveColor.setValue(*boja)
+        omot.addChild(materijal)
+    kocka = coin.SoCube()
+    kocka.width.setValue(sx)
+    kocka.height.setValue(sy)
+    kocka.depth.setValue(sz)
+    omot.addChild(kocka)
+    return omot
+
+
+def _boja_selekcije():
+    try:
+        packed = int(FreeCAD.ParamGet("User parameter:BaseApp/Preferences/View").GetUnsigned("SelectionColor", 0))
+    except Exception:
+        packed = 0
+    packed &= 0xFFFFFFFF
+    r = (packed >> 24) & 255
+    g = (packed >> 16) & 255
+    b = (packed >> 8) & 255
+    if r == 0 and (g or b or (packed & 255)):
+        r = (packed >> 16) & 255
+        g = (packed >> 8) & 255
+        b = packed & 255
+    if r + g + b == 0:
+        return (0.11, 0.68, 0.11)
+    return (r / 255.0, g / 255.0, b / 255.0)
+
+
+def _sloj_izbora(coin, sx, sy, sz):
+    """Ista boja selekcije kao na elementu. Uključuje se kad je element izabran."""
+    prekidac = coin.SoSwitch()
+    try:
+        prekidac.setName("AnkaCadKantIzbor")
+    except Exception:
+        pass
+    prekidac.whichChild.setValue(-1)
+    sloj = coin.SoSeparator()
+    try:
+        ispred = coin.SoPolygonOffset()
+        ispred.factor.setValue(-4.0)
+        ispred.units.setValue(-4.0)
+        ispred.on.setValue(True)
+        sloj.addChild(ispred)
+    except Exception:
+        pass
+    try:
+        svetlo = coin.SoLightModel()
+        svetlo.model.setValue(_coin_enum(getattr(coin.SoLightModel, "BASE_COLOR", 1), 1))
+        sloj.addChild(svetlo)
+    except Exception:
+        pass
+    boja = _boja_selekcije()
+    materijal = coin.SoMaterial()
+    materijal.diffuseColor.setValue(*boja)
+    materijal.emissiveColor.setValue(*boja)
+    materijal.transparency.setValue(0.35)
+    sloj.addChild(materijal)
+    kocka = coin.SoCube()
+    kocka.width.setValue(sx)
+    kocka.height.setValue(sy)
+    kocka.depth.setValue(sz)
+    sloj.addChild(kocka)
+    prekidac.addChild(sloj)
+    return prekidac
+
+
+def _prekidaci_izbora(koren, izlaz):
+    if koren is None:
+        return
+    if _ime_cvora(koren) == "AnkaCadKantIzbor" and _je_prekidac(koren):
+        izlaz.append(koren)
+        return
+    try:
+        broj = koren.getNumChildren()
+    except Exception:
+        return
+    for indeks in range(broj):
+        _prekidaci_izbora(koren.getChild(indeks), izlaz)
+
+
+def _element_selekcije(obj):
+    if je_element(obj):
+        return obj
+    for roditelj in getattr(obj, "InList", []) or []:
+        if je_element(roditelj):
+            return roditelj
+    return None
+
+
+def _element_izabran(body):
+    try:
+        import FreeCADGui
+
+        for obj in FreeCADGui.Selection.getSelection():
+            if _element_selekcije(obj) is body:
+                return True
+    except Exception:
+        return False
+    return False
+
+
+def _oznaci_kantove(body, ukljucen):
+    prikaz = getattr(body, "ViewObject", None)
+    if prikaz is None:
+        return
+    try:
+        koren = prikaz.RootNode
+    except Exception:
+        return
+    prekidaci = []
+    _prekidaci_izbora(koren, prekidaci)
+    for prekidac in prekidaci:
+        try:
+            prekidac.whichChild.setValue(0 if ukljucen else -1)
+        except Exception:
+            pass
+
+
+def _osvezi_izbor_kanta():
+    try:
+        import FreeCADGui
+
+        izabrani = set()
+        for obj in FreeCADGui.Selection.getSelection():
+            element = _element_selekcije(obj)
+            if element is not None and getattr(element, "Document", None) is not None:
+                izabrani.add((element.Document.Name, element.Name))
+    except Exception:
+        izabrani = set()
+    try:
+        dokumenti = list(FreeCAD.listDocuments().values())
+    except Exception:
+        return
+    for doc in dokumenti:
+        for obj in getattr(doc, "Objects", []) or []:
+            if je_element(obj):
+                _oznaci_kantove(obj, (doc.Name, obj.Name) in izabrani)
+
+
+class _PosmatracSelekcije:
+    def addSelection(self, *args):
+        _osvezi_izbor_kanta()
+
+    def removeSelection(self, *args):
+        _osvezi_izbor_kanta()
+
+    def setSelection(self, *args):
+        _osvezi_izbor_kanta()
+
+    def clearSelection(self, *args):
+        _osvezi_izbor_kanta()
+
+
+def _materijal_cvora(coin, boja):
+    """Plastika trake: dekor ostaje, uzani odsjaj se vidi i na crnom."""
+    cvor = coin.SoMaterial()
+    cvor.diffuseColor.setValue(*boja)
+    cvor.emissiveColor.setValue(0.0, 0.0, 0.0)
+    cvor.ambientColor.setValue(*(n * 0.25 for n in boja))
+    cvor.specularColor.setValue(1.0, 1.0, 1.0)
+    cvor.shininess.setValue(0.82)
+    return cvor
+
+
+def _cvor_sjaja(coin):
+    """Odsjaj se dodaje posle teksture, da ga crni dekor ne proguta."""
+
+    def primeni(_podaci, action):
+        try:
+            if not action.isOfType(coin.SoGLRenderAction.getClassTypeId()):
+                return
+        except Exception:
+            return
+        try:
+            from OpenGL.GL import (
+                GL_LIGHT_MODEL_COLOR_CONTROL,
+                GL_SEPARATE_SPECULAR_COLOR,
+                glLightModeli,
+            )
+
+            glLightModeli(GL_LIGHT_MODEL_COLOR_CONTROL, GL_SEPARATE_SPECULAR_COLOR)
+        except Exception:
+            pass
+
+    try:
+        cvor = coin.SoCallback()
+        cvor.setCallback(primeni)
+        return cvor
+    except Exception:
+        return None
+
+
+def _je_prekidac(cvor):
+    try:
+        cvor.whichChild.getValue()
+        return True
+    except Exception:
+        return False
+
+
+def _je_grupa(cvor):
+    if _je_prekidac(cvor):
+        return False
+    try:
+        cvor.getNumChildren()
+        cvor.insertChild
+        return True
+    except Exception:
+        return False
+
+
+def _prekidac_prikaza(koren):
+    """Prekidač režima prikaza. FreeCAD ga gasi kad je element sakriven."""
+    najbolji = None
+    najvise = 0
+
+    def hod(cvor):
+        nonlocal najbolji, najvise
+        try:
+            broj = cvor.getNumChildren()
+        except Exception:
+            return
+        for indeks in range(broj):
+            dete = cvor.getChild(indeks)
+            if _je_prekidac(dete):
+                grupe = 0
+                for unutra_indeks in range(dete.getNumChildren()):
+                    if _je_grupa(dete.getChild(unutra_indeks)):
+                        grupe += 1
+                if grupe > najvise:
+                    najvise = grupe
+                    najbolji = dete
+            hod(dete)
+
+    hod(koren)
+    return najbolji
+
+
+def _ubaci_kant(koren, omot):
+    """Trake ulaze u režim prikaza, pa Hide gasi i njih."""
+    prekidac = _prekidac_prikaza(koren)
+    grupe = []
+    if prekidac is not None:
+        for indeks in range(prekidac.getNumChildren()):
+            dete = prekidac.getChild(indeks)
+            if _je_grupa(dete):
+                grupe.append(dete)
+    if not grupe:
+        koren.insertChild(omot, 0)
+        return
+    for indeks, grupa in enumerate(grupe):
+        cvor = omot
+        if indeks:
+            try:
+                cvor = omot.copy(False)
+            except TypeError:
+                cvor = omot.copy()
+            except Exception:
+                continue
+        try:
+            cvor.setName("AnkaCadKant")
+        except Exception:
+            pass
+        grupa.insertChild(cvor, 0)
+
+
+def _postavi_kant(coin, koren, body):
+    """Traka je u gabaritu ploče. Oblik ploče se ne menja."""
+    _skloni_cvor(koren, "AnkaCadKant")
+    spec = _spec_iz_objekta(body)
+    ploce = kutije(_mm(spec.length), _mm(spec.width), _mm(spec.thickness), _debljine_traka(body))
+    if not ploce:
+        return
+    podesavanja = _podesavanja_kanta()
+    try:
+        omot = coin.SoSeparator()
+        omot.setName("AnkaCadKant")
+        prekidac = coin.SoSwitch()
+        sadrzaj = coin.SoSeparator()
+        prekidac.whichChild.setValue(0 if podesavanja.get("prikaz", True) else -1)
+        prekidac.addChild(sadrzaj)
+        try:
+            svetlo = coin.SoLightModel()
+            svetlo.model.setValue(_coin_enum(getattr(coin.SoLightModel, "PHONG", 2), 2))
+            sadrzaj.addChild(svetlo)
+        except Exception:
+            pass
+        sjaj = _cvor_sjaja(coin)
+        if sjaj is not None:
+            sadrzaj.addChild(sjaj)
+        try:
+            pomeraj_crtanja = coin.SoPolygonOffset()
+            pomeraj_crtanja.factor.setValue(-1.0)
+            pomeraj_crtanja.units.setValue(-1.0)
+            pomeraj_crtanja.on.setValue(True)
+            sadrzaj.addChild(pomeraj_crtanja)
+        except Exception:
+            pass
+        sopstvena = podesavanja.get("boja") == "custom"
+        if sopstvena:
+            sadrzaj.addChild(_materijal_cvora(coin, tuple(podesavanja.get("boja_rgb") or (0.77, 0.48, 0.17))))
+        for oznaka, od_d, od_s, od_t, sd, ss, st in ploce:
+            x, y, z, sx, sy, sz = _u_ose(
+                str(spec.axis_length or "x"),
+                str(spec.axis_width or "y"),
+                od_d,
+                od_s,
+                od_t,
+                sd,
+                ss,
+                st,
+            )
+            if min(sx, sy, sz) <= 0:
+                continue
+            deo = coin.SoSeparator()
+            if not sopstvena:
+                boja, putanja, ima_smer = _izgled_ivice(body, oznaka)
+                if putanja:
+                    tekstura = coin.SoTexture2()
+                    tekstura.filename.setValue(putanja)
+                    tekstura.model.setValue(_coin_enum(getattr(coin.SoTexture2, "MODULATE", 0), 0))
+                    deo.addChild(tekstura)
+                    try:
+                        sx_p, sy_p, sz_p = velicine(spec)
+                    except Exception:
+                        sx_p, sy_p, sz_p = sx, sy, sz
+                    osa_s, osa_t = ose_teksture(
+                        str(spec.axis_length or "x"),
+                        str(spec.axis_width or "y"),
+                        ima_smer,
+                        int(getattr(body, "TextureTurn", 0) or 0),
+                    )
+                    smer_s = _vektor_ose(osa_s, {"x": sx_p, "y": sy_p, "z": sz_p}.get(osa_s, 0))
+                    smer_t = _vektor_ose(osa_t, {"x": sx_p, "y": sy_p, "z": sz_p}.get(osa_t, 0))
+                    if smer_s and smer_t:
+                        koordinate = coin.SoTextureCoordinatePlane()
+                        koordinate.directionS.setValue(*smer_s)
+                        koordinate.directionT.setValue(*smer_t)
+                        deo.addChild(koordinate)
+                    deo.addChild(_materijal_cvora(coin, (1.0, 1.0, 1.0)))
+                else:
+                    deo.addChild(_materijal_cvora(coin, boja))
+            pomeraj = coin.SoTranslation()
+            pomeraj.translation.setValue(x + sx / 2.0, y + sy / 2.0, z + sz / 2.0)
+            kocka = coin.SoCube()
+            kocka.width.setValue(sx)
+            kocka.height.setValue(sy)
+            kocka.depth.setValue(sz)
+            deo.addChild(pomeraj)
+            deo.addChild(kocka)
+            deo.addChild(_ivice_kocke(coin, body, sx, sy, sz))
+            deo.addChild(_sloj_izbora(coin, sx, sy, sz))
+            sadrzaj.addChild(deo)
+        omot.addChild(prekidac)
+        _ubaci_kant(koren, omot)
+        _oznaci_kantove(body, _element_izabran(body))
+    except Exception:
+        _skloni_cvor(koren, "AnkaCadKant")
+
+
+def osvezi_kant():
+    """Ponovo crta trake po sačuvanom prikazu i boji. Mere ploče ostaju iste."""
+    try:
+        dokumenti = list(FreeCAD.listDocuments().values())
+    except Exception:
+        return
+    for doc in dokumenti:
+        for obj in getattr(doc, "Objects", []) or []:
+            if je_element(obj):
+                primeni_izgled(obj)
+
+
 _izgled = False
+_odlozen_izgled = False
+
+
+def odlozi_izgled(ukljucen):
+    """Dok je uključeno, izmene ne crtaju teksturu i kant. Pozivalac crta jednom na kraju."""
+    global _odlozen_izgled
+    _odlozen_izgled = bool(ukljucen)
 
 
 def primeni_izgled(body):
     global _izgled
-    if _izgled or not je_element(body):
+    if _odlozen_izgled or _izgled or not je_element(body):
         return
     _izgled = True
     try:
@@ -353,8 +850,8 @@ def primeni_izgled(body):
 def _primeni_izgled(body):
     osiguraj_svojstva(body)
     putanja = _putanja_teksture(body)
-    if putanja and str(body.MaterialTexture or "") != putanja:
-        body.MaterialTexture = putanja
+    if str(body.MaterialTexture or "") != (putanja or ""):
+        body.MaterialTexture = putanja or ""
     try:
         sx, sy, sz = velicine(_spec_iz_objekta(body))
         duzina_osa = str(body.AxisLength or "x")
@@ -393,19 +890,21 @@ def _primeni_izgled(body):
             continue
         try:
             _postavi_cvorove(coin, koren, putanja, osa_s, osa_t, sx, sy, sz)
+            if objekat is body:
+                _postavi_kant(coin, koren, body)
         except Exception:
             pass
 
 
 class _Uskladjivac:
     def slotChangedObject(self, obj, prop):
-        if not je_element(obj):
+        if _odlozen_izgled or not je_element(obj):
             return
         if prop in ("Length", "Width", "Thickness", "AxisLength", "AxisWidth"):
             uskladi_kutiju(obj)
             primeni_izgled(obj)
             return
-        if prop in ("Color", "MaterialTexture", "MaterialId", "MaterialCode", "TextureTurn"):
+        if prop in ("Color", "MaterialTexture", "MaterialId", "MaterialCode", "MaterialName", "TextureTurn", "EdgeK1", "EdgeK2", "EdgeK3", "EdgeK4"):
             primeni_izgled(obj)
 
     def slotFinishRestoreDocument(self, doc):
@@ -417,12 +916,28 @@ class _Uskladjivac:
 _POSMATRAC = None
 
 
+_IZBOR = None
+
+
+def registruj_izbor_kanta():
+    global _IZBOR
+    if _IZBOR is not None:
+        return
+    try:
+        import FreeCADGui
+    except Exception:
+        return
+    _IZBOR = _PosmatracSelekcije()
+    FreeCADGui.Selection.addObserver(_IZBOR)
+
+
 def registruj_uskladjivanje():
     global _POSMATRAC
     if _POSMATRAC is not None:
         return
     _POSMATRAC = _Uskladjivac()
     FreeCAD.addDocumentObserver(_POSMATRAC)
+    registruj_izbor_kanta()
 
 
 def napravi(doc, spec):
@@ -440,6 +955,7 @@ def napravi(doc, spec):
     body.AxisLength = spec.axis_length
     body.AxisWidth = spec.axis_width
     body.Grain = int(spec.grain or 0) % 2
+    body.TextureTurn = int(getattr(spec, "texture_turn", 0) or 0) % 2
     for kljuc in ("K1", "K2", "K3", "K4"):
         sirovo = str((spec.edges or {}).get(kljuc) or "")
         if "/" in sirovo:

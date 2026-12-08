@@ -25,7 +25,30 @@ def _fmt_broj(vrednost):
     return str(broj)
 
 
-def _ikona_okretanja(boja="#1d4e89"):
+def _boja_strelice():
+    """Bela strelica na tamnoj temi, crna na svetloj."""
+    app = QtWidgets.QApplication.instance()
+    if app is None:
+        return QtGui.QColor("#111111")
+    paleta = app.palette()
+    try:
+        pozadina = paleta.color(QtGui.QPalette.Window)
+    except Exception:
+        pozadina = paleta.color(QtGui.QPalette.ColorRole.Window)
+    if pozadina.lightness() < 128:
+        return QtGui.QColor("#ffffff")
+    return QtGui.QColor("#111111")
+
+
+def _okret_prikaza(materijal, okret=0):
+    """0 je žica duž dužine. Svaki okret dodaje 90 stepeni slici."""
+    ima = bool((materijal or {}).get("texture")) if isinstance(materijal, dict) else False
+    return ((1 if ima else 0) + int(okret or 0)) % 4
+
+
+def _ikona_okretanja(boja=None):
+    if boja is None:
+        boja = _boja_strelice()
     pix = QtGui.QPixmap(32, 32)
     pix.fill(QtCore.Qt.transparent)
     slikar = QtGui.QPainter(pix)
@@ -86,23 +109,27 @@ class CrtezKanta(QtWidgets.QWidget):
         self._sirina = 1.0
         self._kant = {k: "" for k in _IVICE}
         self._tekstura = False
+        self._okret = 0
+        self._pix = QtGui.QPixmap()
         self.setMinimumSize(420, 240)
+        self.setAutoFillBackground(False)
+        self._pozadina = None
+        self._tekst = None
         self.okreni = QtWidgets.QToolButton(self)
         self.okreni.setIcon(_ikona_okretanja())
         self.okreni.setIconSize(QtCore.QSize(18, 18))
         self.okreni.setFixedSize(28, 28)
         self.okreni.setAutoRaise(True)
+        self.okreni.setToolTip("Okreni teksturu")
         self.okreni.setCursor(QtCore.Qt.PointingHandCursor)
-        self.okreni.setStyleSheet(
-            "QToolButton { background: #fff; border: 1px solid #ccc; border-radius: 4px; }"
-            "QToolButton:hover { background: #eef3f8; border-color: #1d4e89; }"
-        )
 
-    def postavi(self, duzina, sirina, kant, tekstura=False):
+    def postavi(self, duzina, sirina, kant, tekstura=False, slika=None, okret=0):
         self._duzina = max(float(duzina or 1), 1.0)
         self._sirina = max(float(sirina or 1), 1.0)
         self._kant = dict(kant or {})
         self._tekstura = bool(tekstura)
+        self._okret = int(okret or 0) % 4
+        self._pix = slika if slika is not None and not slika.isNull() else QtGui.QPixmap()
         self.update()
 
     def resizeEvent(self, event):
@@ -110,38 +137,81 @@ class CrtezKanta(QtWidgets.QWidget):
         self.okreni.move(self.width() - self.okreni.width() - 6, 6)
         self.okreni.raise_()
 
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._uzmi_boje_prozora()
+        QtCore.QTimer.singleShot(0, self._uzmi_boje_prozora)
+
+    def _uzmi_boje_prozora(self):
+        """Boja se čita sa samog prozora, ne iz palete ovog crteža."""
+        prozor = self.window()
+        if prozor is None or prozor is self or not prozor.isVisible():
+            return
+        try:
+            uzorak = prozor.grab(QtCore.QRect(1, 1, 2, 2))
+            boja = uzorak.toImage().pixelColor(0, 0) if not uzorak.isNull() else QtGui.QColor()
+        except Exception:
+            boja = QtGui.QColor()
+        if not boja.isValid():
+            return
+        self._pozadina = boja
+        self._tekst = QtGui.QColor("#1a1a1a") if boja.lightness() >= 140 else QtGui.QColor("#f3f3f3")
+        self.update()
+
+    def _boje(self):
+        if self._pozadina is not None and self._tekst is not None:
+            return self._pozadina, self._tekst
+        return QtGui.QColor("#f4f4f2"), QtGui.QColor("#1a1a1a")
+
     def paintEvent(self, _event):
         slikar = QtGui.QPainter(self)
         slikar.setRenderHint(QtGui.QPainter.Antialiasing, True)
-        slikar.fillRect(self.rect(), QtGui.QColor("#f7f7f5"))
-        levo, desno, gore, dole = 72, 40, 22, 42
+        pozadina, tekst = self._boje()
+        slikar.fillRect(self.rect(), pozadina)
+        razmak, oznaka_w, oznaka_h, mera_h = 10, 28, 16, 16
+        levo = razmak + oznaka_w + razmak + mera_h + 12
+        desno = razmak + oznaka_w + 16
+        gore = razmak + oznaka_h + 8
+        dole = razmak + oznaka_h + razmak + mera_h + 8
         raspolozivo_w = max(self.width() - levo - desno, 40)
         raspolozivo_h = max(self.height() - gore - dole, 40)
-        duza = max(self._duzina, self._sirina, 1.0)
-        skala = min(raspolozivo_w, raspolozivo_h) / duza
-        rw = skala * self._duzina
-        rh = skala * self._sirina
+        rw, rh = self._oblik(raspolozivo_w, raspolozivo_h)
         x = levo + (raspolozivo_w - rw) / 2
         y = gore + (raspolozivo_h - rh) / 2
         rect = QtCore.QRectF(x, y, rw, rh)
-        slikar.setPen(QtGui.QPen(QtGui.QColor("#222"), 1.4))
-        slikar.setBrush(QtGui.QColor("#fff"))
+        self._ispuna(slikar, rect)
+        slikar.setPen(QtGui.QPen(tekst, 1.4))
+        slikar.setBrush(QtCore.Qt.NoBrush)
         slikar.drawRect(rect)
         self._trake(slikar, rect)
-        if self._tekstura:
-            self._strelica(slikar, rect)
-        slikar.setPen(QtGui.QColor("#222"))
+        slikar.setPen(tekst)
+        self._oznaka(slikar, rect.center().x() - oznaka_w / 2, rect.bottom() + razmak, "K1")
+        self._oznaka(slikar, rect.center().x() - oznaka_w / 2, rect.top() - razmak - oznaka_h, "K2")
+        self._oznaka(slikar, rect.left() - razmak - oznaka_w, rect.center().y() - oznaka_h / 2, "K3")
+        self._oznaka(slikar, rect.right() + razmak, rect.center().y() - oznaka_h / 2, "K4")
         slikar.drawText(
-            QtCore.QRectF(rect.left(), rect.bottom() + 2, rect.width(), 16),
+            QtCore.QRectF(rect.left(), rect.bottom() + razmak + oznaka_h + razmak, rect.width(), mera_h),
             QtCore.Qt.AlignHCenter,
             self._mm(self._duzina),
         )
-        self._mm_uspravno(slikar, rect.left() - 18, rect.top(), rect.height(), self._mm(self._sirina))
-        self._oznaka(slikar, rect.center().x(), rect.bottom() + 20, "K1")
-        self._oznaka(slikar, rect.center().x(), rect.top() - 18, "K2")
-        self._oznaka(slikar, rect.left() - 52, rect.center().y() - 8, "K3")
-        self._oznaka(slikar, rect.right() + 12, rect.center().y() - 8, "K4")
+        self._mm_uspravno(
+            slikar,
+            rect.left() - razmak - oznaka_w - razmak,
+            rect.top(),
+            rect.height(),
+            self._mm(self._sirina),
+        )
         slikar.end()
+
+    def _oblik(self, sirina_polja, visina_polja):
+        """Kvadrat, ili isti pravougaonik položen vodoravno ili uspravno."""
+        duga = min(sirina_polja, visina_polja)
+        kratka = duga * 0.7
+        if abs(self._duzina - self._sirina) < 0.05:
+            return duga, duga
+        if self._duzina >= self._sirina:
+            return duga, kratka
+        return kratka, duga
 
     def _mm(self, vrednost):
         broj = round(float(vrednost), 1)
@@ -169,54 +239,26 @@ class CrtezKanta(QtWidgets.QWidget):
             slikar.setPen(QtGui.QPen(QtGui.QColor("#c47b2b"), 7, QtCore.Qt.SolidLine, QtCore.Qt.FlatCap))
             slikar.drawLine(a, b)
 
-    def _strelica(self, slikar, rect):
-        slikar.setPen(QtGui.QPen(QtGui.QColor("#1d4e89"), 1.6))
-        cy = rect.center().y()
-        x1 = rect.left() + rect.width() * 0.28
-        x2 = rect.right() - rect.width() * 0.28
-        slikar.drawLine(QtCore.QPointF(x1, cy), QtCore.QPointF(x2, cy))
-        slikar.drawLine(QtCore.QPointF(x2, cy), QtCore.QPointF(x2 - 8, cy - 5))
-        slikar.drawLine(QtCore.QPointF(x2, cy), QtCore.QPointF(x2 - 8, cy + 5))
+    def _ispuna(self, slikar, rect):
+        if self._pix.isNull():
+            slikar.setPen(QtCore.Qt.NoPen)
+            slikar.setBrush(QtGui.QColor("#fff"))
+            slikar.drawRect(rect)
+            return
+        slikar.save()
+        slikar.setClipRect(rect)
+        slikar.translate(rect.center())
+        slikar.rotate(90 * self._okret)
+        if self._okret % 2:
+            cilj = QtCore.QSize(max(int(rect.height()), 1), max(int(rect.width()), 1))
+        else:
+            cilj = QtCore.QSize(max(int(rect.width()), 1), max(int(rect.height()), 1))
+        skaliran = self._pix.scaled(cilj, QtCore.Qt.KeepAspectRatioByExpanding, QtCore.Qt.SmoothTransformation)
+        slikar.drawPixmap(-skaliran.width() // 2, -skaliran.height() // 2, skaliran)
+        slikar.restore()
 
     def _oznaka(self, slikar, x, y, tekst):
-        slikar.setPen(QtGui.QColor("#333"))
-        slikar.drawText(QtCore.QRectF(x - 14, y, 28, 16), QtCore.Qt.AlignCenter, tekst)
-
-
-class PregledTeksture(QtWidgets.QWidget):
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self._pix = QtGui.QPixmap()
-        self._natpis = "bez materijala"
-        self.setFixedSize(160, 160)
-
-    def postavi(self, slika=None, natpis=""):
-        self._pix = slika if slika is not None and not slika.isNull() else QtGui.QPixmap()
-        self._natpis = "" if not self._pix.isNull() else (natpis or "")
-        self.update()
-
-    def paintEvent(self, _event):
-        slikar = QtGui.QPainter(self)
-        slikar.setRenderHint(QtGui.QPainter.SmoothPixmapTransform, True)
-        slikar.fillRect(self.rect(), QtGui.QColor("#f7f7f5"))
-        slikar.setPen(QtGui.QPen(QtGui.QColor("#ccc"), 1))
-        slikar.drawRect(self.rect().adjusted(0, 0, -1, -1))
-        pix = self._pix
-        if not pix.isNull():
-            unutra = self.rect().adjusted(8, 8, -8, -8)
-            skaliran = pix.scaled(
-                unutra.size(), QtCore.Qt.KeepAspectRatio, QtCore.Qt.SmoothTransformation
-            )
-            x = unutra.x() + (unutra.width() - skaliran.width()) // 2
-            y = unutra.y() + (unutra.height() - skaliran.height()) // 2
-            slikar.drawPixmap(x, y, skaliran)
-        else:
-            slikar.setRenderHint(QtGui.QPainter.Antialiasing, True)
-            unutra = self.rect().adjusted(42, 42, -43, -43)
-            slikar.setPen(QtGui.QPen(QtGui.QColor("#8a8a8a"), 3, QtCore.Qt.SolidLine, QtCore.Qt.RoundCap))
-            slikar.drawLine(unutra.topLeft(), unutra.bottomRight())
-            slikar.drawLine(unutra.topRight(), unutra.bottomLeft())
-        slikar.end()
+        slikar.drawText(QtCore.QRectF(x, y, 28, 16), QtCore.Qt.AlignCenter, tekst)
 
 
 class PanelDijalog(QtWidgets.QDialog):
@@ -233,6 +275,7 @@ class PanelDijalog(QtWidgets.QDialog):
         self._kant_prati = {kljuc: True for kljuc in _IVICE}
         katalog = ucitaj_kant(KANT_PATH)
         self._pix = QtGui.QPixmap()
+        self._okret = 0
 
         layout = QtWidgets.QVBoxLayout(self)
         forma = QtWidgets.QFormLayout()
@@ -258,9 +301,6 @@ class PanelDijalog(QtWidgets.QDialog):
         self.materijal.currentIndexChanged.connect(self._materijal_izabran)
         forma.addRow("Materijal:", self.materijal)
         layout.addLayout(forma)
-
-        self.pregled = PregledTeksture()
-        layout.addWidget(self.pregled, 0, QtCore.Qt.AlignHCenter)
 
         self.crtez = CrtezKanta()
         self.crtez.okreni.clicked.connect(self._okreni_teksturu)
@@ -307,11 +347,10 @@ class PanelDijalog(QtWidgets.QDialog):
         layout.addWidget(dugmad)
 
     def _spin(self, minimum, maximum, vrednost):
-        spin = QtWidgets.QDoubleSpinBox()
-        spin.setRange(minimum, maximum)
-        spin.setDecimals(1)
+        spin = QtWidgets.QSpinBox()
+        spin.setRange(int(minimum), int(maximum))
         spin.setSuffix(" mm")
-        spin.setValue(vrednost)
+        spin.setValue(int(vrednost))
         return spin
 
     def _ucitaj_sliku(self, materijal):
@@ -381,14 +420,10 @@ class PanelDijalog(QtWidgets.QDialog):
         return debljina
 
     def _okreni_teksturu(self):
-        duzina = self.duzina.value()
-        sirina = self.sirina.value()
-        self.duzina.blockSignals(True)
-        self.sirina.blockSignals(True)
-        self.duzina.setValue(sirina)
-        self.sirina.setValue(duzina)
-        self.duzina.blockSignals(False)
-        self.sirina.blockSignals(False)
+        materijal = self.materijal.currentData()
+        if not (isinstance(materijal, dict) and materijal.get("texture")):
+            return
+        self._okret = (self._okret + 1) % 2
         self._osvezi_crtez()
 
     def _kant_vrednosti(self):
@@ -411,14 +446,18 @@ class PanelDijalog(QtWidgets.QDialog):
         self._osvezi_prikaz_kant_materijala()
         materijal = self.materijal.currentData()
         tekstura = bool(materijal.get("texture")) if isinstance(materijal, dict) else False
+        if not tekstura:
+            self._okret = 0
+        self.crtez.okreni.setVisible(tekstura)
+        okret = _okret_prikaza(materijal, self._okret)
         self.crtez.postavi(
             self.duzina.value(),
             self.sirina.value(),
             self._kant_vrednosti(),
             tekstura,
+            self._pix,
+            okret,
         )
-        natpis = "" if isinstance(self.materijal.currentData(), dict) else "bez materijala"
-        self.pregled.postavi(self._pix, natpis)
 
     def specifikacija(self):
         materijal = self.materijal.currentData()
@@ -432,6 +471,7 @@ class PanelDijalog(QtWidgets.QDialog):
             material=materijal,
             edges=self._kant_vrednosti(),
             edge_materials=self._kant_materijali_vrednosti(),
+            texture_turn=self._okret if isinstance(materijal, dict) and materijal.get("texture") else 0,
         )
         return proveri(spec)
 

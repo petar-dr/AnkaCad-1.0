@@ -28,6 +28,8 @@ def _sacuvaj():
         return
     podaci = forma.podaci()
     doc = FreeCAD.ActiveDocument
+    stari = get_project_data(doc) if doc is not None else None
+    sacuvano = False
     _miruje = True
     try:
         if doc is None:
@@ -37,6 +39,10 @@ def _sacuvaj():
         doc.openTransaction("Projekat")
         try:
             upisi(doc, podaci)
+            if stari:
+                from ankacad.objects.project import uskladi_instance
+
+                uskladi_instance(doc, stari, podaci)
             doc.Label = ime_dokumenta(podaci["name"], podaci.get("position") or "")
             doc.recompute()
         except Exception as greska:
@@ -45,8 +51,13 @@ def _sacuvaj():
             return
         doc.commitTransaction()
         zakazi_natpis()
+        sacuvano = True
     finally:
         _miruje = False
+    if sacuvano:
+        from ankacad.gui.konfigurator_dock import zakazi_osvezi
+
+        zakazi_osvezi()
 
 
 def osvezi():

@@ -42,10 +42,12 @@ class _Kocka(QtWidgets.QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._pix = QtGui.QPixmap()
+        self._okret = 0
         self.setFixedSize(44, 44)
 
-    def postavi(self, pix):
+    def postavi(self, pix, okret=0):
         self._pix = pix if pix is not None and not pix.isNull() else QtGui.QPixmap()
+        self._okret = int(okret or 0) % 4
         self.update()
 
     def paintEvent(self, _event):
@@ -54,12 +56,14 @@ class _Kocka(QtWidgets.QWidget):
         slikar.setClipRect(self.rect())
         slikar.fillRect(self.rect(), QtGui.QColor("#f4f4f2"))
         if not self._pix.isNull():
+            slikar.save()
+            slikar.translate(self.rect().center())
+            slikar.rotate(90 * self._okret)
             skaliran = self._pix.scaled(
                 self.size(), QtCore.Qt.KeepAspectRatioByExpanding, QtCore.Qt.SmoothTransformation
             )
-            x = (self.width() - skaliran.width()) // 2
-            y = (self.height() - skaliran.height()) // 2
-            slikar.drawPixmap(x, y, skaliran)
+            slikar.drawPixmap(-skaliran.width() // 2, -skaliran.height() // 2, skaliran)
+            slikar.restore()
         else:
             slikar.setRenderHint(QtGui.QPainter.Antialiasing, True)
             unutra = self.rect().adjusted(11, 11, -12, -12)

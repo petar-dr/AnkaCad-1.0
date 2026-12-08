@@ -7,8 +7,8 @@ from ankacad.gui.korpus_dialog import KorpusDijalog
 from ankacad.objects.assembly import napravi as napravi_sklop
 from ankacad.objects.assembly import proveri_dodir
 from ankacad.objects.korpus import oznaci, postavi_ulogu
-from ankacad.objects.panel import napravi, primeni_izgled
-from ankacad.qt import QtCore, QtWidgets
+from ankacad.objects.panel import napravi, odlozi_izgled, primeni_izgled
+from ankacad.qt import QtWidgets
 
 COMMAND = "AnkaCad1_Korpus"
 NATPIS = "Korpus"
@@ -53,42 +53,51 @@ class KorpusKomanda:
             return
         doc = doc or FreeCAD.newDocument("AnkaCad")
         natpis = unos["ime"].strip() or predlog
-        doc.openTransaction("Korpus")
+        odlozi_izgled(True)
         try:
-            tela = []
-            for deo in ploce:
-                materijal, _debljina, okret = po_nazivu[deo.naziv]
-                telo = napravi(
-                    doc,
-                    PanelSpec(
-                        name=_slobodno(doc, deo.naziv),
-                        length=deo.duzina,
-                        width=deo.sirina,
-                        thickness=deo.debljina,
-                        material=materijal,
-                        key="korpus",
-                        axis_length=deo.osa_duzine,
-                        axis_width=deo.osa_sirine,
-                    ),
-                )
-                telo.TextureTurn = int(okret)
-                telo.Placement.Base = FreeCAD.Vector(deo.x, deo.y, deo.z)
-                postavi_ulogu(telo, deo.naziv)
-                tela.append(telo)
-            doc.recompute()
-            u_redu, poruka = proveri_dodir(tela)
-            if not u_redu:
-                raise ValueError(poruka)
-            oznaci(napravi_sklop(doc, tela, natpis), unos["vrsta"], unos["ledja"])
-            doc.recompute()
-        except Exception as greska:
-            doc.abortTransaction()
-            QtWidgets.QMessageBox.warning(FreeCADGui.getMainWindow(), NATPIS, str(greska))
-            return
-        doc.commitTransaction()
+            doc.openTransaction("Korpus")
+            try:
+                tela = []
+                for deo in ploce:
+                    materijal, _debljina, okret, ivice, materijali_ivica = po_nazivu[deo.naziv]
+                    telo = napravi(
+                        doc,
+                        PanelSpec(
+                            name=_slobodno(doc, deo.naziv),
+                            length=deo.duzina,
+                            width=deo.sirina,
+                            thickness=deo.debljina,
+                            material=materijal,
+                            edges=ivice,
+                            edge_materials=materijali_ivica,
+                            key="korpus",
+                            axis_length=deo.osa_duzine,
+                            axis_width=deo.osa_sirine,
+                            texture_turn=int(okret),
+                        ),
+                    )
+                    telo.TextureTurn = int(okret)
+                    from ankacad.objects.project import vezi_slotove
+
+                    vezi_slotove(telo)
+                    telo.Placement.Base = FreeCAD.Vector(deo.x, deo.y, deo.z)
+                    postavi_ulogu(telo, deo.naziv)
+                    tela.append(telo)
+                doc.recompute()
+                u_redu, poruka = proveri_dodir(tela)
+                if not u_redu:
+                    raise ValueError(poruka)
+                oznaci(napravi_sklop(doc, tela, natpis), unos["vrsta"], unos["ledja"])
+                doc.recompute()
+            except Exception as greska:
+                doc.abortTransaction()
+                QtWidgets.QMessageBox.warning(FreeCADGui.getMainWindow(), NATPIS, str(greska))
+                return
+            doc.commitTransaction()
+        finally:
+            odlozi_izgled(False)
         for telo in tela:
             primeni_izgled(telo)
-        QtCore.QTimer.singleShot(0, lambda objekti=tuple(tela): _osvezi(objekti))
         from ankacad.gui.konfigurator_dock import zakazi_osvezi
 
         zakazi_osvezi()
@@ -115,11 +124,6 @@ def _slobodno(doc, naziv):
     while f"{naziv} {broj}" in zauzeti:
         broj += 1
     return f"{naziv} {broj}"
-
-
-def _osvezi(objekti):
-    for objekat in objekti:
-        primeni_izgled(objekat)
 
 
 FreeCADGui.addCommand(COMMAND, KorpusKomanda())

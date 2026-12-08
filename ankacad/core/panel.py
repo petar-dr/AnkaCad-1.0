@@ -20,6 +20,7 @@ class PanelSpec:
     axis_length: str = "x"
     axis_width: str = "y"
     grain: int = 0
+    texture_turn: int = 0
 
 
 def materijali_elementa(katalog, projekat):

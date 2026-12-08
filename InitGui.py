@@ -5,6 +5,7 @@ class AnkaCad1Workbench(Workbench):
     def Initialize(self):
         import ankacad.gui.assembly_command as sklop
         import ankacad.gui.cutlist_command as krojna
+        import ankacad.gui.kant_command as kant
         import ankacad.gui.korpus_command as korpus
         import ankacad.gui.materials_command as materijali
         import ankacad.gui.panel_command as panel
@@ -19,6 +20,7 @@ class AnkaCad1Workbench(Workbench):
                 projekat.COMMAND,
                 panel.COMMAND,
                 korpus.COMMAND,
+                kant.COMMAND_KANT,
                 sklop.COMMAND,
                 krojna.COMMAND,
                 materijali.COMMAND,

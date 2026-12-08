@@ -101,6 +101,147 @@ def get_project_data(doc):
     }
 
 
+def _katalog():
+    from ankacad import DATA_DIR
+    from ankacad.core.project import natpis_materijala, ucitaj_sifarnik
+
+    return {natpis_materijala(materijal): materijal for materijal in ucitaj_sifarnik(DATA_DIR)}
+
+
+def _materijal_natpisa(katalog, natpis):
+    from ankacad.core.project import rastavi_natpis
+
+    if natpis in katalog:
+        return katalog[natpis]
+    sifra, naziv, debljina = rastavi_natpis(natpis)
+    for materijal in katalog.values():
+        if str(materijal.get("decor_code") or "") != sifra:
+            continue
+        if naziv and str(materijal.get("name") or "") != naziv:
+            continue
+        return materijal
+    if not sifra and not naziv:
+        return None
+    return {"decor_code": sifra, "name": naziv, "thickness": debljina, "id": "", "manufacturer": ""}
+
+
+def vezi_slotove(body, projekat=None):
+    """Element i kant trake pamte stavku projekta iz koje je materijal izabran."""
+    from ankacad.core.kant import rastavi
+    from ankacad.core.project import natpis_materijala, slot_za, slotovi
+    from ankacad.objects.panel import _mm, je_element, osiguraj_svojstva
+
+    if not je_element(body):
+        return
+    osiguraj_svojstva(body)
+    if projekat is None:
+        projekat = get_project_data(getattr(body, "Document", None))
+    if not projekat:
+        return
+    natpis = natpis_materijala(
+        {
+            "decor_code": str(body.MaterialCode or ""),
+            "name": str(body.MaterialName or ""),
+            "thickness": _mm(body.Thickness),
+        }
+    )
+    slot = str(body.MaterialSlot or "") or slot_za(projekat, natpis)
+    if slot and not str(body.MaterialSlot or ""):
+        body.MaterialSlot = slot
+    for kljuc in ("K1", "K2", "K3", "K4"):
+        if str(getattr(body, f"EdgeSlot{kljuc}", "") or ""):
+            continue
+        sifra, traka = rastavi(getattr(body, f"Edge{kljuc}", ""))
+        if not traka:
+            continue
+        if sifra and sifra == str(body.MaterialCode or "") and slot:
+            setattr(body, f"EdgeSlot{kljuc}", slot)
+            continue
+        for ime_slota, tekst in slotovi(projekat):
+            if str(tekst).split()[:1] == [sifra]:
+                setattr(body, f"EdgeSlot{kljuc}", ime_slota)
+                break
+
+
+def _primeni_materijal(obj, materijal):
+    from ankacad import THUMB_DIR
+    from ankacad.core.materials import lokalna_tekstura
+
+    obj.MaterialId = str(materijal.get("id") or "")
+    obj.MaterialCode = str(materijal.get("decor_code") or "")
+    obj.MaterialName = str(materijal.get("name") or "")
+    obj.MaterialMaker = str(materijal.get("manufacturer") or "")
+    try:
+        debljina = float(materijal.get("thickness") or 0)
+    except (TypeError, ValueError):
+        debljina = 0
+    if debljina > 0:
+        obj.Thickness = debljina
+    tekstura = lokalna_tekstura(materijal, THUMB_DIR)
+    if tekstura or materijal.get("id") or materijal.get("texture_local"):
+        obj.MaterialTexture = tekstura
+    return debljina
+
+
+def uskladi_instance(doc, stari, novi):
+    """Zamenjeni materijal projekta prelazi na elemente i kant trake te stavke."""
+    from ankacad.core.kant import rastavi, zapis
+    from ankacad.core.project import zamene
+    from ankacad.objects.korpus import je_korpus, primeni as primeni_korpus, procitaj
+    from ankacad.objects.panel import _mm, je_element, osiguraj_svojstva, primeni_izgled, uskladi_kutiju
+
+    parovi = zamene(stari, novi)
+    if not parovi or doc is None:
+        return
+    katalog = _katalog()
+    korpusi = []
+    for obj in getattr(doc, "Objects", []) or []:
+        if not je_element(obj):
+            continue
+        osiguraj_svojstva(obj)
+        vezi_slotove(obj, stari)
+        dirnut = False
+        for slot, _stari_natpis, novi_natpis in parovi:
+            materijal = _materijal_natpisa(katalog, novi_natpis)
+            if not isinstance(materijal, dict):
+                continue
+            nova_sifra = str(materijal.get("decor_code") or "")
+            if str(obj.MaterialSlot or "") == slot:
+                stara_sifra = str(obj.MaterialCode or "")
+                debljina = _primeni_materijal(obj, materijal)
+                uskladi_kutiju(obj)
+                for kljuc in ("K1", "K2", "K3", "K4"):
+                    sifra, traka = rastavi(getattr(obj, f"Edge{kljuc}", ""))
+                    if not traka:
+                        continue
+                    slot_ivice = str(getattr(obj, f"EdgeSlot{kljuc}", "") or "")
+                    if not slot_ivice or slot_ivice == slot or not sifra or sifra == stara_sifra:
+                        sifra = nova_sifra
+                        setattr(obj, f"EdgeSlot{kljuc}", slot)
+                    setattr(obj, f"Edge{kljuc}", zapis(sifra, debljina or _mm(obj.Thickness), traka))
+                dirnut = True
+            for kljuc in ("K1", "K2", "K3", "K4"):
+                if str(getattr(obj, f"EdgeSlot{kljuc}", "") or "") != slot:
+                    continue
+                sifra, traka = rastavi(getattr(obj, f"Edge{kljuc}", ""))
+                if not traka or sifra == nova_sifra:
+                    continue
+                setattr(obj, f"Edge{kljuc}", zapis(nova_sifra, _mm(obj.Thickness), traka))
+                dirnut = True
+        if not dirnut:
+            continue
+        primeni_izgled(obj)
+        for roditelj in getattr(obj, "InList", []) or []:
+            if je_korpus(roditelj) and roditelj not in korpusi:
+                korpusi.append(roditelj)
+    for part in korpusi:
+        try:
+            stanje = procitaj(part)
+            primeni_korpus(part, stanje["vrsta"], stanje["ledja"], stanje["sirina"], stanje["dubina"], stanje["visina"])
+        except Exception:
+            pass
+
+
 def upisi(doc, podaci):
     obj = objekat(doc)
     if obj is None:

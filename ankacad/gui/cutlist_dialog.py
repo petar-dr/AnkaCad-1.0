@@ -42,6 +42,9 @@ class KrojnaListaProzor(QtWidgets.QDialog):
         self.traka.setFloatable(False)
         self.traka.setMinimumHeight(36)
         raspored.addWidget(self.traka)
+        omot = QtWidgets.QWidget()
+        unutra = QtWidgets.QVBoxLayout(omot)
+        unutra.setContentsMargins(8, 8, 8, 8)
         self.tabela = QtWidgets.QTableWidget(0, len(KOLONE))
         self.tabela.setHorizontalHeaderLabels([naslov for _kljuc, naslov in KOLONE])
         self.tabela.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
@@ -64,7 +67,8 @@ class KrojnaListaProzor(QtWidgets.QDialog):
         self.tabela.viewport().setMouseTracking(True)
         self.tabela.cellEntered.connect(self._hover)
         self.tabela.viewport().installEventFilter(self)
-        raspored.addWidget(self.tabela, 1)
+        unutra.addWidget(self.tabela)
+        raspored.addWidget(omot, 1)
 
     def showEvent(self, event):
         self.osvezi()

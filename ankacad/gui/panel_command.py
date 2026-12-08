@@ -29,6 +29,9 @@ class PanelKomanda:
         doc.openTransaction("Element")
         try:
             telo = napravi(doc, spec)
+            from ankacad.objects.project import vezi_slotove
+
+            vezi_slotove(telo)
             doc.recompute()
         except Exception as greska:
             doc.abortTransaction()

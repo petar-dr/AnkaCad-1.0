@@ -55,6 +55,68 @@ def spoji_dodatni(uloga, naziv):
     return naziv
 
 
+def rastavi_natpis(natpis):
+    """Vraća (šifra, naziv, debljina) iz natpisa U702  Kašmir  (18 mm)."""
+    tekst = str(natpis or "").strip()
+    debljina = 0.0
+    if tekst.endswith(")") and "(" in tekst:
+        telo, _, rep = tekst.rpartition("(")
+        broj = rep[:-1].replace("mm", "").strip().replace(",", ".")
+        try:
+            debljina = float(broj)
+        except ValueError:
+            debljina = 0.0
+        tekst = telo.strip()
+    delovi = tekst.split()
+    if not delovi:
+        return "", "", debljina
+    return delovi[0], " ".join(delovi[1:]).strip(), debljina
+
+
+def slotovi(podaci):
+    """Redosled stavki projekta: korpus, front, pa dodatni po indeksu."""
+    podaci = podaci or {}
+    red = []
+    korpus = str(podaci.get("carcass_material") or "").strip()
+    front = str(podaci.get("front_material") or "").strip()
+    if korpus:
+        red.append(("korpus", korpus))
+    if front:
+        red.append(("front", front))
+    for indeks, zapis in enumerate(podaci.get("extra_materials") or []):
+        _uloga, natpis = rastavi_dodatni(zapis)
+        natpis = str(natpis or "").strip()
+        if natpis:
+            red.append((f"dodatni:{indeks}", natpis))
+    return red
+
+
+def slot_za(podaci, natpis):
+    """Slot projekta čiji je natpis isti. Prazno ako materijal nije iz projekta."""
+    natpis = str(natpis or "").strip()
+    if not natpis:
+        return ""
+    for slot, tekst in slotovi(podaci):
+        if tekst == natpis:
+            return slot
+    return ""
+
+
+def zamene(stari, novi):
+    """Slot čiji je materijal zamenjen: (slot, stari natpis, novi natpis)."""
+    pre = dict(slotovi(stari))
+    posle = dict(slotovi(novi))
+    rezultat = []
+    for slot, stari_natpis in slotovi(stari):
+        if slot not in posle:
+            continue
+        novi_natpis = posle[slot]
+        if stari_natpis and novi_natpis and stari_natpis != novi_natpis and (slot, stari_natpis, novi_natpis) not in rezultat:
+            if pre.get(slot) == stari_natpis:
+                rezultat.append((slot, stari_natpis, novi_natpis))
+    return rezultat
+
+
 def rastavi_dodatni(tekst):
     tekst = (tekst or "").strip()
     if ": " in tekst:

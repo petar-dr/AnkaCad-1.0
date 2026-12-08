@@ -8,8 +8,11 @@ from ankacad.core.project import (
     ime_dokumenta,
     obavezno_popunjeno,
     rastavi_dodatni,
+    rastavi_natpis,
+    slot_za,
     spoji_dodatni,
     ucitaj_sifarnik,
+    zamene,
 )
 
 
@@ -26,6 +29,28 @@ class ProjectTest(unittest.TestCase):
         self.assertTrue(
             obavezno_popunjeno({"name": "Hodnik", "carcass_material": "Korpus", "front_material": "Front"})
         )
+
+    def test_zamena_instance(self):
+        self.assertEqual(rastavi_natpis("U702  Kašmir  (18 mm)"), ("U702", "Kašmir", 18.0))
+        stari = {
+            "carcass_material": "U702  Kašmir  (18 mm)",
+            "front_material": "F206  Front  (18 mm)",
+            "extra_materials": ["Leđa: HDF  Beli  (3 mm)"],
+        }
+        novi = {
+            "carcass_material": "W980  Bela  (18 mm)",
+            "front_material": "F206  Front  (18 mm)",
+            "extra_materials": ["Leđa: HDF  Sivi  (3 mm)", "Sokla"],
+        }
+        self.assertEqual(
+            zamene(stari, novi),
+            [
+                ("korpus", "U702  Kašmir  (18 mm)", "W980  Bela  (18 mm)"),
+                ("dodatni:0", "HDF  Beli  (3 mm)", "HDF  Sivi  (3 mm)"),
+            ],
+        )
+        self.assertEqual(slot_za(novi, "W980  Bela  (18 mm)"), "korpus")
+        self.assertEqual(slot_za(novi, "Nema"), "")
 
     def test_dodatni_materijal(self):
         self.assertEqual(spoji_dodatni("Leđa", "HDF beli"), "Leđa: HDF beli")
