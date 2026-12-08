@@ -1,7 +1,7 @@
 import re
 from dataclasses import dataclass, field
 
-from ankacad.core.project import rastavi_dodatni
+from ankacad.core.project import natpis_materijala, rastavi_dodatni
 
 _OZNAKA = re.compile(r"^E(\d+)$")
 
@@ -20,6 +20,28 @@ class PanelSpec:
     axis_length: str = "x"
     axis_width: str = "y"
     grain: int = 0
+
+
+def materijali_elementa(katalog, projekat):
+    """Novi element bira samo korpus i dodatne materijale projekta, tim redom."""
+    projekat = projekat or {}
+    zeljeni = []
+
+    def dodaj(tekst):
+        tekst = str(tekst or "").strip()
+        if tekst and tekst not in zeljeni:
+            zeljeni.append(tekst)
+
+    dodaj(projekat.get("carcass_material"))
+    for zapis in projekat.get("extra_materials") or []:
+        if isinstance(zapis, str) and ": " in zapis:
+            _, zapis = rastavi_dodatni(zapis)
+        dodaj(zapis)
+    po_natpisu = {}
+    for materijal in katalog or []:
+        if isinstance(materijal, dict):
+            po_natpisu.setdefault(natpis_materijala(materijal), materijal)
+    return [po_natpisu[natpis] for natpis in zeljeni if natpis in po_natpisu]
 
 
 def dozvoljeni_kant_materijali(element_natpis, projekat):

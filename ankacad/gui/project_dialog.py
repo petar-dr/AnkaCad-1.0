@@ -7,7 +7,7 @@ from ankacad.core.project import (
     rastavi_dodatni,
 )
 from ankacad.gui.materials_dialog import pix_iz_fajla
-from ankacad.qt import QtCore, QtGui, QtWidgets
+from ankacad.qt import QtCore, QtGui, QtWidgets, samo_zatvori
 from ankacad.settings import api_host
 
 
@@ -143,6 +143,7 @@ class CreateProjectDialog(QtWidgets.QDialog):
             self.setMinimumWidth(0)
             self.setSizePolicy(QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Preferred)
         else:
+            samo_zatvori(self)
             self.setMinimumWidth(560)
         self._po_natpisu = {}
         self._slike = {}

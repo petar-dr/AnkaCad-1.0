@@ -1,9 +1,9 @@
 from ankacad import CACHE_PATH, DATA_DIR, THUMB_DIR
 from ankacad.core.kant import ucitaj as ucitaj_kant
 from ankacad.core.materials import lokalni_thumb, ucitaj as ucitaj_materijale
-from ankacad.core.panel import PanelSpec, dozvoljeni_kant_materijali, proveri
+from ankacad.core.panel import PanelSpec, dozvoljeni_kant_materijali, materijali_elementa, proveri
 from ankacad.gui.materials_dialog import pix_iz_fajla
-from ankacad.qt import QtCore, QtGui, QtWidgets
+from ankacad.qt import QtCore, QtGui, QtWidgets, samo_zatvori
 from ankacad.settings import api_host
 
 import math
@@ -223,9 +223,13 @@ class PanelDijalog(QtWidgets.QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Element")
+        samo_zatvori(self)
         self.setMinimumWidth(640)
-        self._materijali = ucitaj_materijale(CACHE_PATH).get("materijali") or []
         self._projekat = _projekat_dokumenta()
+        self._materijali = materijali_elementa(
+            ucitaj_materijale(CACHE_PATH).get("materijali") or [],
+            self._projekat,
+        )
         self._kant_prati = {kljuc: True for kljuc in _IVICE}
         katalog = ucitaj_kant(KANT_PATH)
         self._pix = QtGui.QPixmap()

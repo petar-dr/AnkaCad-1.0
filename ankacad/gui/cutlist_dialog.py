@@ -2,7 +2,7 @@ import FreeCAD
 
 from ankacad.core.cutlist import KOLONE, redovi
 from ankacad.objects.panel import specifikacije
-from ankacad.qt import QtCore, QtGui, QtWidgets
+from ankacad.qt import QtCore, QtGui, QtWidgets, samo_zatvori
 
 _prozor = None
 _SREDINA = {"rb", "duzina", "sirina", "debljina", "sklop", "k1", "k2", "k3", "k4"}
@@ -30,6 +30,7 @@ class KrojnaListaProzor(QtWidgets.QDialog):
         except Exception:
             self.setWindowModality(QtCore.Qt.WindowModality.ApplicationModal)
         self.setWindowFlag(QtCore.Qt.Window, True)
+        samo_zatvori(self)
         self.setAttribute(QtCore.Qt.WA_DeleteOnClose, True)
         self.resize(960, 480)
         raspored = QtWidgets.QVBoxLayout(self)

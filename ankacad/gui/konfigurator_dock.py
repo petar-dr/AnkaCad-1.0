@@ -4,11 +4,13 @@ import FreeCAD
 
 from ankacad import CACHE_PATH, DATA_DIR
 from ankacad.core.kant import rastavi, ucitaj as ucitaj_kant, zapis
+from ankacad.core.korpus import ULOGE
 from ankacad.core.materials import ucitaj as ucitaj_materijale
-from ankacad.core.panel import dozvoljeni_kant_materijali
+from ankacad.core.panel import dozvoljeni_kant_materijali, materijali_elementa
 from ankacad.gui.panel_dialog import _ikona_okretanja, _natpis_materijala, _projekat_dokumenta
 from ankacad.gui.project_dialog import _Kocka, _slika_materijala
-from ankacad.objects.assembly import je_sklop
+from ankacad.objects.assembly import je_sklop, proveri_dodir
+from ankacad.objects.korpus import je_korpus, primeni as primeni_korpus, procitaj, uloge
 from ankacad.qt import QtCore, QtGui, QtWidgets
 
 NASLOV = "Konfigurator"
@@ -418,6 +420,377 @@ class _ElementStrana(QtWidgets.QWidget):
         self._osvezi_kocku_kanta(kljuc)
 
 
+class _KorpusStrana(QtWidgets.QWidget):
+    """Isti raspored kao prozor za kreiranje korpusa. Izmena odmah menja model."""
+
+    def __init__(self, sklop, katalog, parent=None):
+        super().__init__(parent)
+        self._doc = sklop.Document.Name
+        self._ime = sklop.Name
+        self._katalog = [m for m in (katalog or []) if isinstance(m, dict)]
+        self._miruje = True
+        self._redovi = {}
+
+        spolja = QtWidgets.QVBoxLayout(self)
+        spolja.setContentsMargins(0, 8, 0, 8)
+        spolja.setSpacing(4)
+        forma = QtWidgets.QFormLayout()
+        forma.setContentsMargins(8, 0, 8, 0)
+        forma.setVerticalSpacing(6)
+        forma.setRowWrapPolicy(QtWidgets.QFormLayout.DontWrapRows)
+        forma.setFieldGrowthPolicy(QtWidgets.QFormLayout.AllNonFixedFieldsGrow)
+        self.ime = QtWidgets.QLineEdit()
+        self.donji = QtWidgets.QRadioButton("Donji")
+        self.gornji = QtWidgets.QRadioButton("Gornji")
+        self.visina = self._spin()
+        self.sirina = self._spin()
+        self.dubina = self._spin()
+        forma.addRow("Ime:", self.ime)
+        forma.addRow("Tip korpusa:", self._radio(self.donji, self.gornji))
+        forma.addRow("Visina:", self.visina)
+        forma.addRow("Širina:", self.sirina)
+        forma.addRow("Dubina:", self.dubina)
+        spolja.addLayout(forma)
+
+        elementi = QtWidgets.QGroupBox("Elementi")
+        elementi_forma = QtWidgets.QFormLayout(elementi)
+        elementi_forma.setRowWrapPolicy(QtWidgets.QFormLayout.WrapAllRows)
+        elementi_forma.setFieldGrowthPolicy(QtWidgets.QFormLayout.AllNonFixedFieldsGrow)
+        elementi_forma.setContentsMargins(8, 8, 8, 8)
+        for naziv in ULOGE:
+            if naziv == "Leđa":
+                continue
+            elementi_forma.addRow(naziv + ":", self._red(naziv))
+        spolja.addWidget(elementi)
+
+        ledja = QtWidgets.QGroupBox("Leđa")
+        ledja_forma = QtWidgets.QFormLayout(ledja)
+        ledja_forma.setRowWrapPolicy(QtWidgets.QFormLayout.WrapAllRows)
+        ledja_forma.setFieldGrowthPolicy(QtWidgets.QFormLayout.AllNonFixedFieldsGrow)
+        ledja_forma.setContentsMargins(8, 8, 8, 8)
+        self.preklopna = QtWidgets.QRadioButton("Preklopna")
+        self.uvucena = QtWidgets.QRadioButton("Uvučena")
+        ledja_forma.addRow("Tip leđa:", self._radio(self.preklopna, self.uvucena))
+        ledja_forma.addRow("Materijal:", self._red("Leđa"))
+        spolja.addWidget(ledja)
+        spolja.addStretch(1)
+
+        self._ucitaj()
+        self._povezi()
+        self._miruje = False
+
+    def _spin(self):
+        spin = QtWidgets.QSpinBox()
+        spin.setRange(1, 10000)
+        spin.setSuffix(" mm")
+        return spin
+
+    def _radio(self, prvo, drugo):
+        omot = QtWidgets.QWidget()
+        red = QtWidgets.QHBoxLayout(omot)
+        red.setContentsMargins(0, 0, 0, 0)
+        red.addWidget(prvo)
+        red.addWidget(drugo)
+        red.addStretch(1)
+        return omot
+
+    def _materijali(self, element):
+        lista = list(materijali_elementa(self._katalog, _projekat_dokumenta()))
+        trenutni = self._materijal_objekta(element)
+        if trenutni is None:
+            return lista
+        if any(str(m.get("id") or "") == str(trenutni.get("id") or "") and trenutni.get("id") for m in lista):
+            return lista
+        if any(m.get("decor_code") == trenutni.get("decor_code") and m.get("name") == trenutni.get("name") for m in lista):
+            return lista
+        return [trenutni, *lista]
+
+    def _materijal_objekta(self, element):
+        if element is None:
+            return None
+        ident = str(getattr(element, "MaterialId", "") or "")
+        sifra = str(getattr(element, "MaterialCode", "") or "")
+        naziv = str(getattr(element, "MaterialName", "") or "")
+        for materijal in self._katalog:
+            if ident and str(materijal.get("id") or "") == ident:
+                return materijal
+            if sifra and materijal.get("decor_code") == sifra and materijal.get("name") == naziv:
+                return materijal
+        if not ident and not sifra:
+            return None
+        return {"id": ident, "decor_code": sifra, "name": naziv, "manufacturer": str(getattr(element, "MaterialMaker", "") or ""), "thickness": _mm(element.Thickness), "texture": False}
+
+    def _oznaci(self, combo, element):
+        for i in range(combo.count()):
+            materijal = combo.itemData(i)
+            if not isinstance(materijal, dict):
+                continue
+            if materijal.get("id") and materijal.get("id") == str(getattr(element, "MaterialId", "") or ""):
+                combo.setCurrentIndex(i)
+                return
+            if materijal.get("decor_code") == str(getattr(element, "MaterialCode", "") or "") and materijal.get("name") == str(getattr(element, "MaterialName", "") or ""):
+                combo.setCurrentIndex(i)
+                return
+
+    def _okret(self):
+        dugme = QtWidgets.QPushButton("Okreni teksturu")
+        dugme.setIcon(_ikona_okretanja(_boja_temena()))
+        dugme.setIconSize(QtCore.QSize(18, 18))
+        dugme.setLayoutDirection(QtCore.Qt.RightToLeft)
+        dugme.setCursor(QtCore.Qt.PointingHandCursor)
+        dugme.setCheckable(True)
+        dugme.setSizePolicy(QtWidgets.QSizePolicy.Fixed, QtWidgets.QSizePolicy.Fixed)
+        return dugme
+
+    def _red(self, naziv):
+        combo = _uski_combo()
+        dugme = self._okret()
+        self._redovi[naziv] = (combo, dugme)
+        red = QtWidgets.QWidget()
+        raspored = QtWidgets.QHBoxLayout(red)
+        raspored.setContentsMargins(0, 0, 0, 0)
+        raspored.addWidget(combo, 1)
+        raspored.addWidget(dugme)
+        return red
+
+    def _sklop(self):
+        try:
+            doc = FreeCAD.getDocument(self._doc)
+        except Exception:
+            return None
+        if doc is None:
+            return None
+        return doc.getObject(self._ime)
+
+    def _povezi(self):
+        self.ime.editingFinished.connect(self._promeni_ime)
+        self.donji.toggled.connect(lambda ukljucen: ukljucen and self._geometrija())
+        self.gornji.toggled.connect(lambda ukljucen: ukljucen and self._geometrija())
+        self.preklopna.toggled.connect(lambda ukljucen: ukljucen and self._geometrija())
+        self.uvucena.toggled.connect(lambda ukljucen: ukljucen and self._geometrija())
+        self.visina.editingFinished.connect(self._geometrija)
+        self.sirina.editingFinished.connect(self._geometrija)
+        self.dubina.editingFinished.connect(self._geometrija)
+        for naziv, (combo, dugme) in self._redovi.items():
+            combo.currentIndexChanged.connect(lambda _i, ime=naziv: self._materijal(ime))
+            dugme.toggled.connect(lambda ukljucen, ime=naziv: self._okreni(ime, ukljucen))
+
+    def _ucitaj(self):
+        self._miruje = True
+        try:
+            sklop = self._sklop()
+            if sklop is None or not je_korpus(sklop):
+                return
+            stanje = procitaj(sklop)
+            self.ime.setText(stanje["ime"])
+            self.donji.setChecked(stanje["vrsta"] == "donji")
+            self.gornji.setChecked(stanje["vrsta"] == "gornji")
+            self.preklopna.setChecked(stanje["ledja"] == "preklopna")
+            self.uvucena.setChecked(stanje["ledja"] == "uvucena")
+            self.visina.setValue(int(round(stanje["visina"])))
+            self.sirina.setValue(int(round(stanje["sirina"])))
+            self.dubina.setValue(int(round(stanje["dubina"])))
+            for naziv, element in stanje["uloge"].items():
+                combo, _dugme = self._redovi[naziv]
+                combo.blockSignals(True)
+                combo.clear()
+                for materijal in self._materijali(element):
+                    combo.addItem(_natpis_materijala(materijal), materijal)
+                self._oznaci(combo, element)
+                combo.blockSignals(False)
+                self._prikaz_okreta(naziv, element)
+        finally:
+            self._miruje = False
+
+    def _prikaz_okreta(self, naziv, element=None):
+        combo, dugme = self._redovi[naziv]
+        materijal = combo.currentData()
+        ima = bool(materijal.get("texture")) if isinstance(materijal, dict) else False
+        prethodno = self._miruje
+        self._miruje = True
+        try:
+            dugme.setVisible(ima)
+            if element is None:
+                sklop = self._sklop()
+                element = uloge(sklop).get(naziv) if sklop is not None else None
+            ukljucen = ima and element is not None and int(getattr(element, "TextureTurn", 0) or 0) == 1
+            dugme.setChecked(ukljucen)
+        finally:
+            self._miruje = prethodno
+
+    def _promeni_ime(self):
+        if self._miruje:
+            return
+        sklop = self._sklop()
+        if sklop is None:
+            return
+        ime = self.ime.text().strip()
+        if not ime or ime == str(sklop.Label or ""):
+            self.ime.setText(str(sklop.Label or sklop.Name))
+            return
+        if self._zauzeto(sklop, ime):
+            QtWidgets.QMessageBox.warning(self, "Korpus", "Ime je zauzeto.")
+            self.ime.setText(str(sklop.Label or sklop.Name))
+            return
+        doc = sklop.Document
+        global _miruje
+        _miruje = True
+        doc.openTransaction("Korpus")
+        try:
+            sklop.Label = ime
+            for element in uloge(sklop).values():
+                element.AssemblyCode = ime
+            doc.recompute()
+        except Exception:
+            doc.abortTransaction()
+            _miruje = False
+            self._ucitaj()
+            return
+        doc.commitTransaction()
+        _miruje = False
+        kutija = self._kutija_alata()
+        if kutija is None:
+            return
+        indeks = kutija.indexOf(self)
+        if indeks >= 0:
+            kutija.setItemText(indeks, ime)
+
+    def _zauzeto(self, sklop, ime):
+        for obj in getattr(sklop.Document, "Objects", []) or []:
+            if obj is sklop:
+                continue
+            if ime in (str(getattr(obj, "Label", "") or ""), str(getattr(obj, "Name", "") or ""), str(getattr(obj, "NameSr", "") or "")):
+                return True
+        return False
+
+    def _kutija_alata(self):
+        roditelj = self.parent()
+        while roditelj is not None:
+            if isinstance(roditelj, QtWidgets.QToolBox):
+                return roditelj
+            roditelj = roditelj.parent()
+        return None
+
+    def _geometrija(self):
+        if self._miruje:
+            return
+        sklop = self._sklop()
+        if sklop is None:
+            return
+        stanje = procitaj(sklop)
+        vrsta = "donji" if self.donji.isChecked() else "gornji"
+        ledja = "preklopna" if self.preklopna.isChecked() else "uvucena"
+        visina, sirina, dubina = self.visina.value(), self.sirina.value(), self.dubina.value()
+        if (
+            vrsta == stanje["vrsta"]
+            and ledja == stanje["ledja"]
+            and abs(visina - stanje["visina"]) < 0.5
+            and abs(sirina - stanje["sirina"]) < 0.5
+            and abs(dubina - stanje["dubina"]) < 0.5
+        ):
+            return
+        self._zapisi(sklop, vrsta, ledja, sirina, dubina, visina)
+
+    def _materijal(self, naziv):
+        if self._miruje:
+            return
+        sklop = self._sklop()
+        clanovi = uloge(sklop) if sklop is not None else {}
+        element = clanovi.get(naziv)
+        combo, _dugme = self._redovi[naziv]
+        materijal = combo.currentData()
+        if element is None or not isinstance(materijal, dict):
+            return
+        try:
+            debljina = float(materijal.get("thickness") or 0)
+        except (TypeError, ValueError):
+            debljina = 0
+        if debljina <= 0:
+            QtWidgets.QMessageBox.warning(self, "Korpus", f"{naziv} nema debljinu materijala.")
+            self._ucitaj()
+            return
+        ima = bool(materijal.get("texture"))
+        doc = element.Document
+        global _miruje
+        _miruje = True
+        doc.openTransaction("Korpus")
+        try:
+            stara = str(element.MaterialCode or "")
+            element.MaterialId = str(materijal.get("id") or "")
+            element.MaterialCode = str(materijal.get("decor_code") or "")
+            element.MaterialName = str(materijal.get("name") or "")
+            element.MaterialMaker = str(materijal.get("manufacturer") or "")
+            element.Thickness = debljina
+            if not ima:
+                element.TextureTurn = 0
+            self._osvezi_kant(element, stara, element.MaterialCode, debljina)
+            stanje = procitaj(sklop)
+            primeni_korpus(sklop, stanje["vrsta"], stanje["ledja"], stanje["sirina"], stanje["dubina"], stanje["visina"])
+            doc.recompute()
+            u_redu, poruka = proveri_dodir(list(uloge(sklop).values()))
+            if not u_redu:
+                raise ValueError(poruka)
+        except Exception as greska:
+            doc.abortTransaction()
+            _miruje = False
+            QtWidgets.QMessageBox.warning(self, "Korpus", str(greska))
+            self._ucitaj()
+            return
+        doc.commitTransaction()
+        _miruje = False
+        self._osvezi_izgled(sklop)
+        self._prikaz_okreta(naziv, element)
+
+    def _okreni(self, naziv, ukljucen):
+        if self._miruje:
+            return
+        _dugme_combo, dugme = self._redovi[naziv]
+        if not dugme.isVisible():
+            return
+        sklop = self._sklop()
+        element = uloge(sklop).get(naziv) if sklop is not None else None
+        if element is None:
+            return
+        _upisi(element, {"TextureTurn": 1 if ukljucen else 0})
+
+    def _osvezi_kant(self, element, stara_sifra, nova_sifra, debljina):
+        for kljuc in _IVICE:
+            sifra, traka = rastavi(getattr(element, f"Edge{kljuc}", ""))
+            if not traka:
+                continue
+            if not sifra or sifra == stara_sifra:
+                sifra = nova_sifra
+            setattr(element, f"Edge{kljuc}", zapis(sifra, debljina, traka))
+
+    def _zapisi(self, sklop, vrsta, ledja, sirina, dubina, visina):
+        doc = sklop.Document
+        global _miruje
+        _miruje = True
+        doc.openTransaction("Korpus")
+        try:
+            primeni_korpus(sklop, vrsta, ledja, sirina, dubina, visina)
+            doc.recompute()
+            u_redu, poruka = proveri_dodir(list(uloge(sklop).values()))
+            if not u_redu:
+                raise ValueError(poruka)
+        except Exception as greska:
+            doc.abortTransaction()
+            _miruje = False
+            QtWidgets.QMessageBox.warning(self, "Korpus", str(greska))
+            self._ucitaj()
+            return False
+        doc.commitTransaction()
+        _miruje = False
+        self._osvezi_izgled(sklop)
+        return True
+
+    def _osvezi_izgled(self, sklop):
+        from ankacad.objects.panel import primeni_izgled
+
+        for element in uloge(sklop).values():
+            primeni_izgled(element)
+
+
 class _SklopStrana(QtWidgets.QWidget):
     def __init__(self, clanovi, materijali, trake, parent=None):
         super().__init__(parent)
@@ -473,10 +846,15 @@ def osvezi():
     trake = ucitaj_kant(os.path.join(DATA_DIR, "kant.json")).get("trake") or []
     for vrsta, glavni, clanovi in red:
         if vrsta == "sklop":
-            strana = _SklopStrana(clanovi, materijali, trake)
+            if je_korpus(glavni):
+                strana = _KorpusStrana(glavni, materijali)
+            else:
+                strana = _SklopStrana(clanovi, materijali, trake)
             strana.setProperty("ankacadKljuc", glavni.Name)
             kutija.addItem(strana, str(glavni.Label or glavni.Name))
-            _otvori(strana.kutija, unutra.get(glavni.Name, ""))
+            ugnjezdjena = getattr(strana, "kutija", None)
+            if ugnjezdjena is not None:
+                _otvori(ugnjezdjena, unutra.get(glavni.Name, ""))
             continue
         strana = _ElementStrana(glavni, materijali, trake)
         strana.setProperty("ankacadKljuc", glavni.Name)

@@ -12,7 +12,7 @@ from ankacad.core.materials import (
     ucitaj_thumb_bajtove,
     upisi_thumb,
 )
-from ankacad.qt import QtCore, QtGui, QtWidgets
+from ankacad.qt import QtCore, QtGui, QtWidgets, samo_zatvori
 from ankacad.settings import api_host, sacuvaj_api_host, sacuvaj_username, username
 
 THUMB_VELICINA = 48
@@ -188,6 +188,7 @@ class LoginDijalog(QtWidgets.QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Prijava na API")
+        samo_zatvori(self)
         self.setMinimumWidth(420)
 
         layout = QtWidgets.QFormLayout(self)
@@ -222,6 +223,7 @@ class MaterijaliDijalog(QtWidgets.QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Materijali")
+        samo_zatvori(self)
         self.resize(1100, 540)
 
         layout = QtWidgets.QVBoxLayout(self)

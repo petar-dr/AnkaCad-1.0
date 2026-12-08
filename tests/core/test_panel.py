@@ -8,6 +8,7 @@ from ankacad.core.kant import fmt, prikaz, rastavi, ucitaj, zapis
 from ankacad.core.panel import (
     PanelSpec,
     dozvoljeni_kant_materijali,
+    materijali_elementa,
     ose_teksture,
     proveri,
     sledeca_oznaka,
@@ -30,6 +31,20 @@ class PanelTest(unittest.TestCase):
     def test_odbija_nulu(self):
         with self.assertRaises(ValueError):
             proveri(PanelSpec("Ploča", 0, 400, 18))
+
+    def test_materijali_elementa(self):
+        katalog = [
+            {"decor_code": "U702", "name": "Kašmir", "thickness": 18},
+            {"decor_code": "F206", "name": "Front", "thickness": 18},
+            {"decor_code": "HDF", "name": "Beli", "thickness": 3},
+        ]
+        projekat = {
+            "carcass_material": "U702  Kašmir  (18 mm)",
+            "front_material": "F206  Front  (18 mm)",
+            "extra_materials": ["Leđa: HDF  Beli  (3 mm)"],
+        }
+        izbor = materijali_elementa(katalog, projekat)
+        self.assertEqual([m["decor_code"] for m in izbor], ["U702", "HDF"])
 
     def test_kant_materijali(self):
         projekat = {

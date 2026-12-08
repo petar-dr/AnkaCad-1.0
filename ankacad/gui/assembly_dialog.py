@@ -1,10 +1,11 @@
-from ankacad.qt import QtWidgets
+from ankacad.qt import QtWidgets, samo_zatvori
 
 
 class SklopDijalog(QtWidgets.QDialog):
     def __init__(self, parent, predlog):
         super().__init__(parent)
         self.setWindowTitle("Kreiraj sklop")
+        samo_zatvori(self)
         self._predlog = predlog
         raspored = QtWidgets.QFormLayout(self)
         self.naziv = QtWidgets.QLineEdit(predlog)
