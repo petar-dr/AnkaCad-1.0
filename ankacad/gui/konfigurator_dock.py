@@ -4,7 +4,7 @@ import FreeCAD
 
 from ankacad import CACHE_PATH, DATA_DIR
 from ankacad.core.kant import rastavi, ucitaj as ucitaj_kant, zapis
-from ankacad.core.korpus import ULOGE
+from ankacad.core.korpus import STRANE, ULOGE, parovi_falca
 from ankacad.core.materials import ucitaj as ucitaj_materijale
 from ankacad.core.panel import dozvoljeni_kant_materijali, materijali_elementa
 from ankacad.gui.korpus_dialog import _KantDijalog, _TANKA_LEDJA
@@ -521,11 +521,15 @@ class _KorpusStrana(QtWidgets.QWidget):
         ledja_forma.setContentsMargins(8, 8, 8, 8)
         self.preklopna = QtWidgets.QRadioButton("Preklopna")
         self.uvucena = QtWidgets.QRadioButton("Uvučena")
+        self.ufalcovana = QtWidgets.QRadioButton("Ufalcovana")
         self._ledja_grupe = QtWidgets.QButtonGroup(self)
         self._ledja_grupe.addButton(self.preklopna, 0)
         self._ledja_grupe.addButton(self.uvucena, 1)
-        ledja_forma.addRow("Tip leđa:", self._radio(self.preklopna, self.uvucena))
+        self._ledja_grupe.addButton(self.ufalcovana, 2)
+        ledja_forma.addRow("Tip leđa:", self._radio(self.preklopna, self.uvucena, self.ufalcovana))
         ledja_forma.addRow("Materijal:", self._red("Leđa"))
+        self._falc_okvir = self._falc_forma()
+        ledja_forma.addRow(self._falc_okvir)
         spolja.addWidget(ledja)
         spolja.addStretch(1)
 
@@ -539,25 +543,83 @@ class _KorpusStrana(QtWidgets.QWidget):
         spin.setSuffix(" mm")
         return spin
 
-    def _radio(self, prvo, drugo):
+    def _radio(self, *dugmad):
         omot = QtWidgets.QWidget()
         red = QtWidgets.QHBoxLayout(omot)
         red.setContentsMargins(0, 0, 0, 0)
-        red.addWidget(prvo)
-        red.addWidget(drugo)
+        for dugme in dugmad:
+            red.addWidget(dugme)
         red.addStretch(1)
         return omot
 
-    def _materijali(self, element):
+    def _falc_forma(self):
+        okvir = QtWidgets.QWidget()
+        forma = QtWidgets.QFormLayout(okvir)
+        forma.setContentsMargins(0, 0, 0, 0)
+        self.sirina_falca = self._spin()
+        self.dubina_falca = self._spin()
+        self.pozicija_falca = self._spin()
+        self._falc_strane = {}
+        mreza = QtWidgets.QWidget()
+        raspored = QtWidgets.QGridLayout(mreza)
+        raspored.setContentsMargins(0, 0, 0, 0)
+        for indeks, naziv in enumerate(STRANE):
+            kutija = QtWidgets.QCheckBox(naziv)
+            self._falc_strane[naziv] = kutija
+            raspored.addWidget(kutija, indeks // 2, indeks % 2)
+        forma.addRow("Širina falca:", self.sirina_falca)
+        forma.addRow("Dubina falca:", self.dubina_falca)
+        forma.addRow("Pozicija falca:", self.pozicija_falca)
+        forma.addRow("Falcuju se:", mreza)
+        okvir.setVisible(False)
+        return okvir
+
+    def _ledja_tip(self):
+        if self._ledja_grupe.checkedId() == 1:
+            return "uvucena"
+        if self._ledja_grupe.checkedId() == 2:
+            return "ufalcovana"
+        return "preklopna"
+
+    def _falc_iz_forme(self):
+        return {
+            "sirina": float(self.sirina_falca.value()),
+            "dubina": float(self.dubina_falca.value()),
+            "pozicija": float(self.pozicija_falca.value()),
+            "strane": {ime: kutija.isChecked() for ime, kutija in self._falc_strane.items()},
+        }
+
+    def _isti_falc(self, sacuvan):
+        forma = self._falc_iz_forme()
+        sacuvan = sacuvan or {}
+        for kljuc in ("sirina", "dubina", "pozicija"):
+            if abs(forma[kljuc] - float(sacuvan.get(kljuc) or 0)) >= 0.5:
+                return False
+        strane = sacuvan.get("strane") or {}
+        return all(bool(forma["strane"][ime]) == bool(strane.get(ime)) for ime in forma["strane"])
+
+    def _prikaz_falca(self):
+        self._falc_okvir.setVisible(self._ledja_tip() == "ufalcovana")
+
+    def _materijali(self, element, naziv=""):
         lista = list(materijali_elementa(self._katalog, _projekat_dokumenta()))
         trenutni = self._materijal_objekta(element)
-        if trenutni is None:
+        if trenutni is not None:
+            isti = any(str(m.get("id") or "") == str(trenutni.get("id") or "") and trenutni.get("id") for m in lista)
+            isti = isti or any(
+                m.get("decor_code") == trenutni.get("decor_code") and m.get("name") == trenutni.get("name") for m in lista
+            )
+            if not isti:
+                lista = [trenutni, *lista]
+        if naziv != "Leđa":
             return lista
-        if any(str(m.get("id") or "") == str(trenutni.get("id") or "") and trenutni.get("id") for m in lista):
-            return lista
-        if any(m.get("decor_code") == trenutni.get("decor_code") and m.get("name") == trenutni.get("name") for m in lista):
-            return lista
-        return [trenutni, *lista]
+        ledja = str((_projekat_dokumenta() or {}).get("back_material") or "").strip()
+        if ledja and all(_natpis_materijala(materijal) != ledja for materijal in lista):
+            for materijal in self._katalog:
+                if isinstance(materijal, dict) and _natpis_materijala(materijal) == ledja:
+                    lista.append(materijal)
+                    break
+        return lista
 
     def _materijal_objekta(self, element):
         if element is None:
@@ -651,6 +713,12 @@ class _KorpusStrana(QtWidgets.QWidget):
         self.gornji.toggled.connect(lambda ukljucen: ukljucen and self._geometrija())
         self.preklopna.toggled.connect(lambda ukljucen: ukljucen and self._geometrija())
         self.uvucena.toggled.connect(lambda ukljucen: ukljucen and self._geometrija())
+        self.ufalcovana.toggled.connect(self._falc_promenjen)
+        self.sirina_falca.editingFinished.connect(self._geometrija)
+        self.dubina_falca.editingFinished.connect(self._geometrija)
+        self.pozicija_falca.editingFinished.connect(self._geometrija)
+        for kutija in self._falc_strane.values():
+            kutija.toggled.connect(lambda _ukljucen: self._geometrija())
         self.visina.editingFinished.connect(self._geometrija)
         self.sirina.editingFinished.connect(self._geometrija)
         self.dubina.editingFinished.connect(self._geometrija)
@@ -668,8 +736,17 @@ class _KorpusStrana(QtWidgets.QWidget):
             self.ime.setText(stanje["ime"])
             self.donji.setChecked(stanje["vrsta"] == "donji")
             self.gornji.setChecked(stanje["vrsta"] == "gornji")
-            self.preklopna.setChecked(stanje["ledja"] == "preklopna")
-            self.uvucena.setChecked(stanje["ledja"] == "uvucena")
+            {"preklopna": self.preklopna, "uvucena": self.uvucena, "ufalcovana": self.ufalcovana}.get(
+                stanje["ledja"], self.preklopna
+            ).setChecked(True)
+            falc = stanje.get("falc") or {}
+            self.sirina_falca.setValue(int(round(float(falc.get("sirina") or 4))))
+            self.dubina_falca.setValue(int(round(float(falc.get("dubina") or 8))))
+            self.pozicija_falca.setValue(int(round(float(falc.get("pozicija") or 15))))
+            strane = falc.get("strane") or {}
+            for ime, kutija in self._falc_strane.items():
+                kutija.setChecked(bool(strane.get(ime, True)))
+            self._prikaz_falca()
             self.visina.setValue(int(round(stanje["visina"])))
             self.sirina.setValue(int(round(stanje["sirina"])))
             self.dubina.setValue(int(round(stanje["dubina"])))
@@ -677,7 +754,7 @@ class _KorpusStrana(QtWidgets.QWidget):
                 combo, _dugme, _kocka = self._redovi[naziv]
                 combo.blockSignals(True)
                 combo.clear()
-                for materijal in self._materijali(element):
+                for materijal in self._materijali(element, naziv):
                     combo.addItem(_natpis_materijala(materijal), materijal)
                 self._oznaci(combo, element)
                 combo.blockSignals(False)
@@ -764,7 +841,7 @@ class _KorpusStrana(QtWidgets.QWidget):
             return
         stanje = procitaj(sklop)
         vrsta = "gornji" if self._tip_grupe.checkedId() == 1 else "donji"
-        ledja = "preklopna" if self.preklopna.isChecked() else "uvucena"
+        ledja = self._ledja_tip()
         visina, sirina, dubina = self.visina.value(), self.sirina.value(), self.dubina.value()
         if (
             vrsta == stanje["vrsta"]
@@ -772,9 +849,10 @@ class _KorpusStrana(QtWidgets.QWidget):
             and abs(visina - stanje["visina"]) < 0.5
             and abs(sirina - stanje["sirina"]) < 0.5
             and abs(dubina - stanje["dubina"]) < 0.5
+            and self._isti_falc(stanje.get("falc"))
         ):
             return
-        self._zapisi(sklop, vrsta, ledja, sirina, dubina, visina)
+        self._zapisi(sklop, vrsta, ledja, sirina, dubina, visina, self._falc_iz_forme())
 
     def _materijal(self, naziv):
         if self._miruje:
@@ -822,7 +900,7 @@ class _KorpusStrana(QtWidgets.QWidget):
             stanje = procitaj(sklop)
             primeni_korpus(sklop, stanje["vrsta"], stanje["ledja"], stanje["sirina"], stanje["dubina"], stanje["visina"])
             doc.recompute()
-            u_redu, poruka = proveri_dodir(list(uloge(sklop).values()))
+            u_redu, poruka = proveri_dodir(list(uloge(sklop).values()), self._dozvola_falca(sklop))
             if not u_redu:
                 raise ValueError(poruka)
         except Exception as greska:
@@ -921,15 +999,26 @@ class _KorpusStrana(QtWidgets.QWidget):
                 setattr(element, f"EdgeSlot{kljuc}", novi_slot)
             setattr(element, f"Edge{kljuc}", zapis(sifra, debljina, traka))
 
-    def _zapisi(self, sklop, vrsta, ledja, sirina, dubina, visina):
+    def _falc_promenjen(self, ukljucen):
+        self._prikaz_falca()
+        if ukljucen:
+            self._geometrija()
+
+    def _dozvola_falca(self, sklop):
+        stanje = procitaj(sklop)
+        if stanje["ledja"] != "ufalcovana":
+            return None
+        return parovi_falca(stanje["falc"])
+
+    def _zapisi(self, sklop, vrsta, ledja, sirina, dubina, visina, falc):
         doc = sklop.Document
         global _miruje
         _miruje = True
         doc.openTransaction("Korpus")
         try:
-            primeni_korpus(sklop, vrsta, ledja, sirina, dubina, visina)
+            primeni_korpus(sklop, vrsta, ledja, sirina, dubina, visina, falc)
             doc.recompute()
-            u_redu, poruka = proveri_dodir(list(uloge(sklop).values()))
+            u_redu, poruka = proveri_dodir(list(uloge(sklop).values()), self._dozvola_falca(sklop))
             if not u_redu:
                 raise ValueError(poruka)
         except Exception as greska:

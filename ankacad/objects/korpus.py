@@ -2,7 +2,23 @@
 
 import FreeCAD
 
-from ankacad.core.korpus import ULOGE, delovi, tip_iz_polozaja, uloga_iz_natpisa
+from ankacad.core.korpus import (
+    TIPOVI_LEDJA,
+    ULOGE,
+    argumenti_falca,
+    delovi,
+    dzep_falca,
+    normalizuj_falc,
+    tip_iz_polozaja,
+    uloga_iz_natpisa,
+)
+
+_FALC_STRANE = (
+    ("FalcBottom", "Donja ploča"),
+    ("FalcTop", "Gornja ploča"),
+    ("FalcLeft", "Leva stranica"),
+    ("FalcRight", "Desna stranica"),
+)
 from ankacad.objects.assembly import je_sklop
 from ankacad.objects.panel import je_element, uskladi_kutiju
 
@@ -24,7 +40,54 @@ def _svojstvo(obj, ime, opis, sakrij=True):
             pass
 
 
-def oznaci(part, vrsta, ledja):
+def _broj(obj, ime, opis):
+    if ime not in obj.PropertiesList:
+        obj.addProperty("App::PropertyFloat", ime, "Sklop", opis)
+    try:
+        obj.setEditorMode(ime, 2)
+    except Exception:
+        pass
+
+
+def _zastavica(obj, ime, opis):
+    if ime not in obj.PropertiesList:
+        obj.addProperty("App::PropertyBool", ime, "Sklop", opis)
+    try:
+        obj.setEditorMode(ime, 2)
+    except Exception:
+        pass
+
+
+def _falc_iz_objekta(part):
+    svojstva = getattr(part, "PropertiesList", [])
+    strane = {}
+    for ime, uloga in _FALC_STRANE:
+        strane[uloga] = bool(getattr(part, ime)) if ime in svojstva else True
+    return normalizuj_falc(
+        {
+            "sirina": getattr(part, "FalcWidth", 4) if "FalcWidth" in svojstva else 4,
+            "dubina": getattr(part, "FalcDepth", 8) if "FalcDepth" in svojstva else 8,
+            "pozicija": getattr(part, "FalcPosition", 15) if "FalcPosition" in svojstva else 15,
+            "strane": strane,
+        }
+    )
+
+
+def _upisi_falc(part, falc):
+    falc = normalizuj_falc(falc if falc is not None else _falc_iz_objekta(part))
+    _broj(part, "FalcWidth", "Širina falca")
+    _broj(part, "FalcDepth", "Dubina falca")
+    _broj(part, "FalcPosition", "Pozicija falca od zadnje strane")
+    part.FalcWidth = float(falc["sirina"])
+    part.FalcDepth = float(falc["dubina"])
+    part.FalcPosition = float(falc["pozicija"])
+    for ime, uloga in _FALC_STRANE:
+        _zastavica(part, ime, f"Falc na ploči {uloga}")
+        setattr(part, ime, bool(falc["strane"][uloga]))
+    return falc
+
+
+def oznaci(part, vrsta, ledja, falc=None):
     if "AnkaCadKorpus" not in part.PropertiesList:
         part.addProperty("App::PropertyBool", "AnkaCadKorpus", "Sklop", "Korpus")
     part.AnkaCadKorpus = True
@@ -33,9 +96,10 @@ def oznaci(part, vrsta, ledja):
     except Exception:
         pass
     _svojstvo(part, "KorpusType", "Tip korpusa, donji ili gornji")
-    _svojstvo(part, "BackType", "Tip leđa, preklopna ili uvučena")
+    _svojstvo(part, "BackType", "Tip leđa, preklopna, uvučena ili ufalcovana")
     part.KorpusType = vrsta
     part.BackType = ledja
+    _upisi_falc(part, falc)
 
 
 def postavi_ulogu(body, uloga):
@@ -80,7 +144,7 @@ def procitaj(part):
     visina = _mm(part.Height)
     vrsta = str(getattr(part, "KorpusType", "") or "")
     ledja = str(getattr(part, "BackType", "") or "")
-    if vrsta not in ("donji", "gornji") or ledja not in ("preklopna", "uvucena"):
+    if vrsta not in ("donji", "gornji") or ledja not in TIPOVI_LEDJA:
         donja = clanovi["Donja ploča"]
         ledja_obj = clanovi["Leđa"]
         zakljucena, zakljucena_ledja = tip_iz_polozaja(
@@ -93,7 +157,7 @@ def procitaj(part):
         )
         if vrsta not in ("donji", "gornji"):
             vrsta = zakljucena
-        if ledja not in ("preklopna", "uvucena"):
+        if ledja not in TIPOVI_LEDJA:
             ledja = zakljucena_ledja
     return {
         "ime": str(part.Label or part.Name),
@@ -102,19 +166,24 @@ def procitaj(part):
         "sirina": sirina,
         "dubina": dubina,
         "visina": visina,
+        "falc": _falc_iz_objekta(part),
         "uloge": clanovi,
     }
 
 
-def primeni(part, vrsta, ledja, sirina, dubina, visina):
+def primeni(part, vrsta, ledja, sirina, dubina, visina, falc=None):
     """Ploče i gabarit prate tip i mere. Debljine čita sa ploča."""
     clanovi = uloge(part)
     if len(clanovi) != len(ULOGE):
         raise ValueError("Korpusu nedostaje neka od ploča.")
+    if falc is None:
+        falc = _falc_iz_objekta(part)
+    falc = normalizuj_falc(falc)
 
     def debljina(ime):
         return _mm(clanovi[ime].Thickness)
 
+    dodatno = argumenti_falca(falc) if str(ledja) == "ufalcovana" else {}
     ploce = delovi(
         vrsta,
         ledja,
@@ -127,6 +196,7 @@ def primeni(part, vrsta, ledja, sirina, dubina, visina):
         gornja=debljina("Gornja ploča"),
         leva=debljina("Leva stranica"),
         desna=debljina("Desna stranica"),
+        **dodatno,
     )
     import ankacad.objects.assembly as sklopovi
 
@@ -144,10 +214,104 @@ def primeni(part, vrsta, ledja, sirina, dubina, visina):
             polozaj.Rotation = FreeCAD.Rotation()
             element.Placement = polozaj
             uskladi_kutiju(element)
-        oznaci(part, vrsta, ledja)
+            postavi_falc(element, deo, falc if str(ledja) == "ufalcovana" else None)
+        oznaci(part, vrsta, ledja, falc)
         part.Width = float(sirina)
         part.Depth = float(dubina)
         part.Height = float(visina)
     finally:
         sklopovi._miruje = False
     return [clanovi[deo.naziv] for deo in ploce]
+
+
+def _oblik(body):
+    for dete in getattr(body, "Group", []) or []:
+        if "AnkaCadOblik" in getattr(dete, "PropertiesList", []) and dete.AnkaCadOblik:
+            return dete
+    return None
+
+
+def _oznaka_falca(obj):
+    if "AnkaCadFalc" not in obj.PropertiesList:
+        obj.addProperty("App::PropertyBool", "AnkaCadFalc", "AnkaCad", "Falc leđa")
+    obj.AnkaCadFalc = True
+    try:
+        obj.setEditorMode("AnkaCadFalc", 2)
+    except Exception:
+        pass
+
+
+def _falc_deo(body):
+    return [
+        dete
+        for dete in list(getattr(body, "Group", []) or [])
+        if "AnkaCadFalc" in getattr(dete, "PropertiesList", []) and dete.AnkaCadFalc
+    ]
+
+
+def _ukloni_falc(body):
+    imena = []
+    for dete in _falc_deo(body):
+        try:
+            imena.append((0 if dete.TypeId == "PartDesign::Pocket" else 1, dete.Name))
+        except Exception:
+            continue
+    if not imena:
+        return
+    oblik = _oblik(body)
+    if oblik is not None:
+        try:
+            body.Tip = oblik
+        except Exception:
+            pass
+    dokument = body.Document
+    for _red, ime in sorted(imena):
+        if dokument.getObject(ime) is not None:
+            dokument.removeObject(ime)
+
+
+def _okret_skice(oznaka):
+    if oznaka == "y90":
+        return FreeCAD.Rotation(FreeCAD.Vector(0, 1, 0), 90)
+    if oznaka == "y-90":
+        return FreeCAD.Rotation(FreeCAD.Vector(0, 1, 0), -90)
+    if oznaka == "x180":
+        return FreeCAD.Rotation(FreeCAD.Vector(1, 0, 0), 180)
+    return FreeCAD.Rotation()
+
+
+def _pravougaonik(skica, duzina, sirina):
+    import Part
+
+    skica.addGeometry(Part.LineSegment(FreeCAD.Vector(0, 0, 0), FreeCAD.Vector(duzina, 0, 0)), False)
+    skica.addGeometry(Part.LineSegment(FreeCAD.Vector(duzina, 0, 0), FreeCAD.Vector(duzina, sirina, 0)), False)
+    skica.addGeometry(Part.LineSegment(FreeCAD.Vector(duzina, sirina, 0), FreeCAD.Vector(0, sirina, 0)), False)
+    skica.addGeometry(Part.LineSegment(FreeCAD.Vector(0, sirina, 0), FreeCAD.Vector(0, 0, 0)), False)
+
+
+def postavi_falc(body, deo, falc):
+    """Pocket na čekiranoj strani. Bez falca skida postojeći isecak."""
+    _ukloni_falc(body)
+    podaci = normalizuj_falc(falc) if falc else None
+    if podaci is None or not podaci["strane"].get(deo.naziv):
+        return
+    dzep = dzep_falca(deo, podaci["pozicija"], podaci["sirina"], podaci["dubina"])
+    if dzep is None:
+        return
+    skica = body.newObject("Sketcher::SketchObject", "FalcSkica")
+    skica.Label = "Falc skica"
+    _oznaka_falca(skica)
+    skica.Placement = FreeCAD.Placement(FreeCAD.Vector(*dzep.polozaj), _okret_skice(dzep.okret))
+    _pravougaonik(skica, dzep.duzina, dzep.sirina)
+    try:
+        skica.ViewObject.Visibility = False
+        skica.ViewObject.ShowInTree = False
+    except Exception:
+        pass
+    pocket = body.newObject("PartDesign::Pocket", "Falc")
+    pocket.Label = "Falc"
+    _oznaka_falca(pocket)
+    pocket.Profile = skica
+    pocket.Length = float(dzep.dubina)
+    pocket.Reversed = False
+    pocket.Type = "Length"

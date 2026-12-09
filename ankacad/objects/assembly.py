@@ -97,7 +97,7 @@ def _preklop(prvi, drugi):
     return min(duzine)
 
 
-def proveri_dodir(elementi):
+def proveri_dodir(elementi, dozvoljen_prolaz=None):
     imena = [natpis(element) for element in elementi]
     oblici = []
     for element, ime in zip(elementi, imena):
@@ -105,6 +105,7 @@ def proveri_dodir(elementi):
         if oblik is None:
             return False, f"Element {ime} nema oblik."
         oblici.append(oblik)
+    dozvoljen = {frozenset(par) for par in (dozvoljen_prolaz or [])}
     odnosi = []
     for i in range(len(oblici)):
         for j in range(i + 1, len(oblici)):
@@ -112,8 +113,23 @@ def proveri_dodir(elementi):
                 rastojanje = float(oblici[i].distToShape(oblici[j])[0])
             except Exception:
                 return False, f"Ne mogu da proverim dodir elemenata {imena[i]} i {imena[j]}."
-            odnosi.append((i, j, odnos(rastojanje, _preklop(oblici[i], oblici[j]))))
+            vrsta = odnos(rastojanje, _preklop(oblici[i], oblici[j]))
+            if vrsta == "prolaz" and _falc_je_dozvoljen(elementi[i], elementi[j], dozvoljen):
+                vrsta = "dodir"
+            odnosi.append((i, j, vrsta))
     return izvestaj(imena, odnosi)
+
+
+def _falc_je_dozvoljen(prvi, drugi, dozvoljen):
+    if not dozvoljen:
+        return False
+    par = frozenset(
+        (
+            str(getattr(prvi, "KorpusRole", "") or ""),
+            str(getattr(drugi, "KorpusRole", "") or ""),
+        )
+    )
+    return "" not in par and par in dozvoljen
 
 
 def _poravnanje(obj):

@@ -896,9 +896,52 @@ def _primeni_izgled(body):
             pass
 
 
+def _vidljiv(obj):
+    try:
+        prikaz = obj.ViewObject
+    except Exception:
+        return False
+    if prikaz is None or not hasattr(prikaz, "Visibility"):
+        return False
+    return bool(prikaz.Visibility)
+
+
+def _osvezi_izgled_prikaza(obj):
+    """FreeCAD pri sakrivanju odbaci nacrtane trake. Vidljiv objekat ih dobija ponovo."""
+    if _odlozen_izgled or obj is None:
+        return
+    try:
+        if je_element(obj):
+            if _vidljiv(obj):
+                primeni_izgled(obj)
+            return
+        if not _vidljiv(obj):
+            return
+        for dete in list(getattr(obj, "Group", []) or []):
+            _osvezi_izgled_prikaza(dete)
+    except Exception:
+        return
+
+
+def _zakazi_izgled_prikaza(obj):
+    if not _vidljiv(obj):
+        return
+    try:
+        from ankacad.qt import QtCore
+
+        QtCore.QTimer.singleShot(0, lambda objekat=obj: _osvezi_izgled_prikaza(objekat))
+    except Exception:
+        _osvezi_izgled_prikaza(obj)
+
+
 class _Uskladjivac:
     def slotChangedObject(self, obj, prop):
-        if _odlozen_izgled or not je_element(obj):
+        if _odlozen_izgled:
+            return
+        if prop == "Visibility":
+            _zakazi_izgled_prikaza(obj)
+            return
+        if not je_element(obj):
             return
         if prop in ("Length", "Width", "Thickness", "AxisLength", "AxisWidth"):
             uskladi_kutiju(obj)

@@ -1,12 +1,12 @@
 import FreeCAD
 import FreeCADGui
 
-from ankacad.core.korpus import delovi, sledeca_oznaka
+from ankacad.core.korpus import argumenti_falca, delovi, parovi_falca, sledeca_oznaka
 from ankacad.core.panel import PanelSpec
 from ankacad.gui.korpus_dialog import KorpusDijalog
 from ankacad.objects.assembly import napravi as napravi_sklop
 from ankacad.objects.assembly import proveri_dodir
-from ankacad.objects.korpus import oznaci, postavi_ulogu
+from ankacad.objects.korpus import oznaci, postavi_falc, postavi_ulogu
 from ankacad.objects.panel import napravi, odlozi_izgled, primeni_izgled
 from ankacad.qt import QtWidgets
 
@@ -35,6 +35,7 @@ class KorpusKomanda:
             unos = dijalog.vrednosti()
             po_nazivu = unos["delovi"]
             donja = po_nazivu["Donja ploča"][1]
+            dodatno = argumenti_falca(unos["falc"]) if unos["ledja"] == "ufalcovana" else {}
             ploce = delovi(
                 unos["vrsta"],
                 unos["ledja"],
@@ -47,6 +48,7 @@ class KorpusKomanda:
                 gornja=po_nazivu["Gornja ploča"][1],
                 leva=po_nazivu["Leva stranica"][1],
                 desna=po_nazivu["Desna stranica"][1],
+                **dodatno,
             )
         except ValueError as greska:
             QtWidgets.QMessageBox.warning(FreeCADGui.getMainWindow(), NATPIS, str(greska))
@@ -82,12 +84,14 @@ class KorpusKomanda:
                     vezi_slotove(telo)
                     telo.Placement.Base = FreeCAD.Vector(deo.x, deo.y, deo.z)
                     postavi_ulogu(telo, deo.naziv)
+                    postavi_falc(telo, deo, unos["falc"] if unos["ledja"] == "ufalcovana" else None)
                     tela.append(telo)
                 doc.recompute()
-                u_redu, poruka = proveri_dodir(tela)
+                dozvola = parovi_falca(unos["falc"]) if unos["ledja"] == "ufalcovana" else None
+                u_redu, poruka = proveri_dodir(tela, dozvola)
                 if not u_redu:
                     raise ValueError(poruka)
-                oznaci(napravi_sklop(doc, tela, natpis), unos["vrsta"], unos["ledja"])
+                oznaci(napravi_sklop(doc, tela, natpis), unos["vrsta"], unos["ledja"], unos["falc"])
                 doc.recompute()
             except Exception as greska:
                 doc.abortTransaction()

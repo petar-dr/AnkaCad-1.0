@@ -56,6 +56,11 @@ class PanelTest(unittest.TestCase):
             dozvoljeni_kant_materijali("Korpus", projekat),
             ["Korpus", "Front", "HDF", "Sokla"],
         )
+        projekat["back_material"] = "Leđa"
+        self.assertEqual(
+            dozvoljeni_kant_materijali("Korpus", projekat),
+            ["Korpus", "Front", "Leđa", "HDF", "Sokla"],
+        )
         self.assertEqual(dozvoljeni_kant_materijali("Element", None), ["Element"])
         self.assertEqual(dozvoljeni_kant_materijali("", {"carcass_material": "Korpus"}), ["Korpus"])
 

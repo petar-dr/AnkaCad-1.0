@@ -4,7 +4,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__)))))
 
-from ankacad.core.korpus import delovi, sledeca_oznaka, tip_iz_polozaja, uloga_iz_natpisa
+from ankacad.core.korpus import delovi, dzep_falca, parovi_falca, sledeca_oznaka, tip_iz_polozaja, uloga_iz_natpisa
 from ankacad.core.panel import PanelSpec, velicine
 
 
@@ -101,6 +101,81 @@ class KorpusTest(unittest.TestCase):
         self.assertEqual(sledeca_oznaka([]), "K1")
         self.assertEqual(sledeca_oznaka(["K1", "K2", "S3"]), "K3")
         self.assertEqual(sledeca_oznaka(["K1", "K4"]), "K5")
+
+    def test_gornji_ufalcovana_sve_strane(self):
+        ploce = delovi("gornji", "ufalcovana", 800, 320, 720, 18, 3)
+        po_imenu = {deo.naziv: deo for deo in ploce}
+        self.assertEqual(po_imenu["Leva stranica"].sirina, 320)
+        self.assertEqual(po_imenu["Donja ploča"].sirina, 320)
+        ledja = po_imenu["Leđa"]
+        self.assertAlmostEqual(ledja.x, 10)
+        self.assertAlmostEqual(ledja.y, 302)
+        self.assertAlmostEqual(ledja.z, 10)
+        self.assertEqual(ledja.duzina, 700)
+        self.assertEqual(ledja.sirina, 780)
+        self.assertAlmostEqual(_kutija(ledja)[4], 305)
+        self._falc_ostaje_u_gabaritu(ploce, 800, 320, 720)
+        self.assertGreater(_preklop(_kutija(ledja), _kutija(po_imenu["Leva stranica"])), 1)
+
+    def test_donji_ufalcovana_bez_leve(self):
+        ploce = delovi(
+            "donji",
+            "ufalcovana",
+            800,
+            560,
+            720,
+            18,
+            3,
+            falc={"Leva stranica": False},
+        )
+        po_imenu = {deo.naziv: deo for deo in ploce}
+        self.assertEqual(po_imenu["Leva stranica"].sirina, 545)
+        self.assertEqual(po_imenu["Desna stranica"].sirina, 560)
+        self.assertEqual(po_imenu["Donja ploča"].sirina, 560)
+        ledja = po_imenu["Leđa"]
+        self.assertAlmostEqual(ledja.x, 18)
+        self.assertAlmostEqual(ledja.y, 542)
+        self.assertAlmostEqual(_kutija(ledja)[3], 790)
+        self.assertLessEqual(_preklop(_kutija(ledja), _kutija(po_imenu["Leva stranica"])), 0.01)
+        self.assertGreater(_preklop(_kutija(ledja), _kutija(po_imenu["Desna stranica"])), 1)
+        self.assertGreater(_preklop(_kutija(ledja), _kutija(po_imenu["Donja ploča"])), 1)
+        self._falc_ostaje_u_gabaritu(ploce, 800, 560, 720)
+
+    def test_dzep_falca(self):
+        ploce = delovi("gornji", "ufalcovana", 800, 320, 720, 18, 3)
+        po_imenu = {deo.naziv: deo for deo in ploce}
+        leva = dzep_falca(po_imenu["Leva stranica"], 15, 4, 8)
+        desna = dzep_falca(po_imenu["Desna stranica"], 15, 4, 8)
+        donja = dzep_falca(po_imenu["Donja ploča"], 15, 4, 8)
+        gornja = dzep_falca(po_imenu["Gornja ploča"], 15, 4, 8)
+        self.assertEqual(leva.polozaj, (18, 301, 720))
+        self.assertEqual(leva.okret, "y90")
+        self.assertEqual((leva.duzina, leva.sirina, leva.dubina), (720, 4, 8))
+        self.assertEqual(desna.polozaj, (0, 301, 0))
+        self.assertEqual(desna.okret, "y-90")
+        self.assertEqual(donja.polozaj, (0, 301, 18))
+        self.assertEqual(donja.okret, "")
+        self.assertEqual((donja.duzina, donja.sirina, donja.dubina), (764, 4, 8))
+        self.assertEqual(gornja.polozaj, (0, 305, 0))
+        self.assertEqual(gornja.okret, "x180")
+        self.assertIsNone(dzep_falca(po_imenu["Leđa"], 15, 4, 8))
+
+    def test_ufalcovana_odbija_predubok_falc(self):
+        with self.assertRaises(ValueError):
+            delovi("gornji", "ufalcovana", 800, 320, 720, 18, 3, dubina_falca=18)
+        with self.assertRaises(ValueError):
+            delovi("donji", "ufalcovana", 800, 20, 720, 18, 3, pozicija_falca=18)
+        self.assertEqual(len(parovi_falca({"strane": {"Leva stranica": False}})), 3)
+
+    def _falc_ostaje_u_gabaritu(self, ploce, sirina, dubina, visina):
+        kutije = [_kutija(deo) for deo in ploce]
+        self.assertEqual(len(kutije), 5)
+        self.assertGreaterEqual(min(k[0] for k in kutije), -0.01)
+        self.assertGreaterEqual(min(k[1] for k in kutije), -0.01)
+        self.assertGreaterEqual(min(k[2] for k in kutije), -0.01)
+        self.assertLessEqual(max(k[3] for k in kutije), sirina + 0.01)
+        self.assertLessEqual(max(k[4] for k in kutije), dubina + 0.01)
+        self.assertLessEqual(max(k[5] for k in kutije), visina + 0.01)
 
     def test_odbija_tijesan_gabarit(self):
         with self.assertRaises(ValueError):

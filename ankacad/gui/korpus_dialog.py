@@ -2,7 +2,7 @@ import os
 
 from ankacad import CACHE_PATH, DATA_DIR
 from ankacad.core.kant import sacuvaj_standard, ucitaj as ucitaj_kant
-from ankacad.core.korpus import delovi
+from ankacad.core.korpus import STRANE, argumenti_falca, delovi
 from ankacad.core.materials import ucitaj as ucitaj_materijale
 from ankacad.core.panel import dozvoljeni_kant_materijali, materijali_elementa
 from ankacad.gui.panel_dialog import (
@@ -31,10 +31,8 @@ class KorpusDijalog(QtWidgets.QDialog):
         self._predlog = predlog or "K1"
         self._zauzeta = {str(ime) for ime in (zauzeta or []) if str(ime).strip()}
         self._projekat = _projekat_dokumenta()
-        self._materijali = materijali_elementa(
-            ucitaj_materijale(CACHE_PATH).get("materijali") or [],
-            self._projekat,
-        )
+        self._katalog = ucitaj_materijale(CACHE_PATH).get("materijali") or []
+        self._materijali = materijali_elementa(self._katalog, self._projekat)
         self._redovi = {}
         self._kant_dugmad = {}
         self._kant_potvrdjen = set()
@@ -76,18 +74,24 @@ class KorpusDijalog(QtWidgets.QDialog):
         ledja_forma = QtWidgets.QFormLayout(ledja)
         self.preklopna = QtWidgets.QRadioButton("Preklopna")
         self.uvucena = QtWidgets.QRadioButton("Uvučena")
+        self.ufalcovana = QtWidgets.QRadioButton("Ufalcovana")
         self._ledja_grupe = QtWidgets.QButtonGroup(self)
         self._ledja_grupe.addButton(self.preklopna, 0)
         self._ledja_grupe.addButton(self.uvucena, 1)
+        self._ledja_grupe.addButton(self.ufalcovana, 2)
         self.preklopna.setChecked(True)
         tip_ledja = QtWidgets.QWidget()
         tip_ledja_red = QtWidgets.QHBoxLayout(tip_ledja)
         tip_ledja_red.setContentsMargins(0, 0, 0, 0)
         tip_ledja_red.addWidget(self.preklopna)
         tip_ledja_red.addWidget(self.uvucena)
+        tip_ledja_red.addWidget(self.ufalcovana)
         tip_ledja_red.addStretch(1)
         ledja_forma.addRow("Tip leđa:", tip_ledja)
         ledja_forma.addRow("Materijal:", self._red("Leđa"))
+        self._falc_okvir = self._falc_forma()
+        ledja_forma.addRow(self._falc_okvir)
+        self.ufalcovana.toggled.connect(lambda ukljucen: self._falc_okvir.setVisible(bool(ukljucen)))
         spolja.addWidget(ledja)
 
         dugmad = QtWidgets.QDialogButtonBox(
@@ -97,6 +101,44 @@ class KorpusDijalog(QtWidgets.QDialog):
         dugmad.rejected.connect(self.reject)
         spolja.addWidget(dugmad)
 
+    def _falc_forma(self):
+        okvir = QtWidgets.QWidget()
+        forma = QtWidgets.QFormLayout(okvir)
+        forma.setContentsMargins(0, 0, 0, 0)
+        self.sirina_falca = self._spin(4)
+        self.dubina_falca = self._spin(8)
+        self.pozicija_falca = self._spin(15)
+        self._falc_strane = {}
+        mreza = QtWidgets.QWidget()
+        raspored = QtWidgets.QGridLayout(mreza)
+        raspored.setContentsMargins(0, 0, 0, 0)
+        for indeks, naziv in enumerate(STRANE):
+            kutija = QtWidgets.QCheckBox(naziv)
+            kutija.setChecked(True)
+            self._falc_strane[naziv] = kutija
+            raspored.addWidget(kutija, indeks // 2, indeks % 2)
+        forma.addRow("Širina falca:", self.sirina_falca)
+        forma.addRow("Dubina falca:", self.dubina_falca)
+        forma.addRow("Pozicija falca:", self.pozicija_falca)
+        forma.addRow("Falcuju se:", mreza)
+        okvir.setVisible(False)
+        return okvir
+
+    def _ledja(self):
+        if self._ledja_grupe.checkedId() == 1:
+            return "uvucena"
+        if self._ledja_grupe.checkedId() == 2:
+            return "ufalcovana"
+        return "preklopna"
+
+    def _falc(self):
+        return {
+            "sirina": self.sirina_falca.value(),
+            "dubina": self.dubina_falca.value(),
+            "pozicija": self.pozicija_falca.value(),
+            "strane": {ime: kutija.isChecked() for ime, kutija in self._falc_strane.items()},
+        }
+
     def _spin(self, vrednost):
         spin = QtWidgets.QSpinBox()
         spin.setRange(1, 10000)
@@ -104,12 +146,26 @@ class KorpusDijalog(QtWidgets.QDialog):
         spin.setValue(int(vrednost))
         return spin
 
-    def _combo(self):
+    def _podrazumevani(self, naziv):
+        projekat = self._projekat or {}
+        if naziv == "Leđa":
+            ledja = str(projekat.get("back_material") or "").strip()
+            if ledja:
+                return ledja
+        return str(projekat.get("carcass_material") or "").strip()
+
+    def _combo(self, naziv):
         combo = QtWidgets.QComboBox()
         combo.setMinimumWidth(240)
-        for materijal in self._materijali:
+        materijali = list(self._materijali)
+        natpis = self._podrazumevani(naziv)
+        if natpis and all(_natpis_materijala(materijal) != natpis for materijal in materijali):
+            for materijal in self._katalog:
+                if isinstance(materijal, dict) and _natpis_materijala(materijal) == natpis:
+                    materijali.append(materijal)
+                    break
+        for materijal in materijali:
             combo.addItem(_natpis_materijala(materijal), materijal)
-        natpis = str((self._projekat or {}).get("carcass_material") or "").strip()
         indeks = combo.findText(natpis) if natpis else -1
         if indeks >= 0:
             combo.setCurrentIndex(indeks)
@@ -127,7 +183,7 @@ class KorpusDijalog(QtWidgets.QDialog):
         return dugme
 
     def _red(self, naziv):
-        combo = self._combo()
+        combo = self._combo(naziv)
         kocka = _Kocka()
         dugme = self._okret()
         kant = self._dugme_kant(naziv)
@@ -202,9 +258,11 @@ class KorpusDijalog(QtWidgets.QDialog):
 
     def _izracunaj(self):
         debljine = {naziv: self._materijal_dela(naziv)[1] for naziv in _DELOVI}
+        ledja = self._ledja()
+        dodatno = argumenti_falca(self._falc()) if ledja == "ufalcovana" else {}
         return delovi(
             self._vrsta(),
-            "preklopna" if self.preklopna.isChecked() else "uvucena",
+            ledja,
             self.sirina.value(),
             self.dubina.value(),
             self.visina.value(),
@@ -214,6 +272,7 @@ class KorpusDijalog(QtWidgets.QDialog):
             gornja=debljine["Gornja ploča"],
             leva=debljine["Leva stranica"],
             desna=debljine["Desna stranica"],
+            **dodatno,
         )
 
     def _osvezi_okret(self, naziv):
@@ -295,7 +354,8 @@ class KorpusDijalog(QtWidgets.QDialog):
         return {
             "ime": ime,
             "vrsta": self._vrsta(),
-            "ledja": "preklopna" if self.preklopna.isChecked() else "uvucena",
+            "ledja": self._ledja(),
+            "falc": self._falc(),
             "visina": self.visina.value(),
             "sirina": self.sirina.value(),
             "dubina": self.dubina.value(),

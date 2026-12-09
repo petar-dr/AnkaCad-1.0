@@ -170,10 +170,13 @@ class CreateProjectDialog(QtWidgets.QDialog):
 
         self.korpus = _combo_materijala(self._natpisi, podaci.get("carcass_material") or "", ugradjen)
         self.front = _combo_materijala(self._natpisi, podaci.get("front_material") or "", ugradjen)
+        self.ledja = _combo_materijala(self._natpisi, podaci.get("back_material") or "", ugradjen)
         self.korpus.currentTextChanged.connect(lambda _tekst: self._osvezi_izbore_dodatnih())
         self.front.currentTextChanged.connect(lambda _tekst: self._osvezi_izbore_dodatnih())
+        self.ledja.currentTextChanged.connect(lambda _tekst: self._osvezi_izbore_dodatnih())
         forma.addRow("Materijal korpusa:", self._sa_kockom(self.korpus))
         forma.addRow("Materijal frontova:", self._sa_kockom(self.front))
+        forma.addRow("Materijal leđa:", self._sa_kockom(self.ledja))
         layout.addLayout(forma)
 
         self.dodaj = QtWidgets.QPushButton("+ Dodaj materijal")
@@ -226,7 +229,7 @@ class CreateProjectDialog(QtWidgets.QDialog):
         return omot
 
     def _zabranjeni(self):
-        return {self._izbor(self.korpus), self._izbor(self.front)} - {""}
+        return {self._izbor(self.korpus), self._izbor(self.front), self._izbor(self.ledja)} - {""}
 
     def _dodaj_red(self, izbor=""):
         if (izbor or "").strip() in self._zabranjeni():
@@ -291,6 +294,7 @@ class CreateProjectDialog(QtWidgets.QDialog):
             "position": self.pozicija.text().strip(),
             "carcass_material": self._izbor(self.korpus),
             "front_material": self._izbor(self.front),
+            "back_material": self._izbor(self.ledja),
             "extra_materials": dodatni,
         }
 

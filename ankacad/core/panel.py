@@ -58,6 +58,7 @@ def dozvoljeni_kant_materijali(element_natpis, projekat):
     projekat = projekat or {}
     dodaj(projekat.get("carcass_material"))
     dodaj(projekat.get("front_material"))
+    dodaj(projekat.get("back_material"))
     for zapis in projekat.get("extra_materials") or []:
         if isinstance(zapis, str) and ": " in zapis:
             _, zapis = rastavi_dodatni(zapis)

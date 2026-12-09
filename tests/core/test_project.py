@@ -10,6 +10,7 @@ from ankacad.core.project import (
     rastavi_dodatni,
     rastavi_natpis,
     slot_za,
+    slotovi,
     spoji_dodatni,
     ucitaj_sifarnik,
     zamene,
@@ -51,6 +52,14 @@ class ProjectTest(unittest.TestCase):
         )
         self.assertEqual(slot_za(novi, "W980  Bela  (18 mm)"), "korpus")
         self.assertEqual(slot_za(novi, "Nema"), "")
+
+    def test_materijal_ledja_nije_obavezan(self):
+        podaci = {"name": "Hodnik", "carcass_material": "Korpus", "front_material": "Front"}
+        self.assertTrue(obavezno_popunjeno(podaci))
+        self.assertEqual([slot for slot, _natpis in slotovi(podaci)], ["korpus", "front"])
+        podaci["back_material"] = "HDF  Beli  (3 mm)"
+        self.assertEqual(slot_za(podaci, "HDF  Beli  (3 mm)"), "ledja")
+        self.assertTrue(obavezno_popunjeno(podaci))
 
     def test_dodatni_materijal(self):
         self.assertEqual(spoji_dodatni("Leđa", "HDF beli"), "Leđa: HDF beli")

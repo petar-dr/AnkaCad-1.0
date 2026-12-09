@@ -28,6 +28,7 @@ def osiguraj(obj):
     _svojstvo(obj, "App::PropertyString", "Position", "Oznaka pozicije u projektu", "")
     _svojstvo(obj, "App::PropertyString", "CarcassMaterial", "Materijal korpusa", "")
     _svojstvo(obj, "App::PropertyString", "FrontMaterial", "Materijal frontova", "")
+    _svojstvo(obj, "App::PropertyString", "BackMaterial", "Materijal leđa", "")
     _svojstvo(obj, "App::PropertyStringList", "ExtraMaterials", "Dodatni materijali", [])
     _sakrij_iz_modela(obj)
 
@@ -97,6 +98,7 @@ def get_project_data(doc):
         "position": str(obj.Position or ""),
         "carcass_material": str(obj.CarcassMaterial or ""),
         "front_material": str(obj.FrontMaterial or ""),
+        "back_material": str(getattr(obj, "BackMaterial", "") or ""),
         "extra_materials": [str(stavka) for stavka in (obj.ExtraMaterials or [])],
     }
 
@@ -256,5 +258,6 @@ def upisi(doc, podaci):
     obj.Position = str((podaci or {}).get("position") or "")
     obj.CarcassMaterial = str((podaci or {}).get("carcass_material") or "")
     obj.FrontMaterial = str((podaci or {}).get("front_material") or "")
+    obj.BackMaterial = str((podaci or {}).get("back_material") or "")
     obj.ExtraMaterials = [str(stavka) for stavka in ((podaci or {}).get("extra_materials") or []) if str(stavka).strip()]
     return obj

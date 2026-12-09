@@ -74,15 +74,18 @@ def rastavi_natpis(natpis):
 
 
 def slotovi(podaci):
-    """Redosled stavki projekta: korpus, front, pa dodatni po indeksu."""
+    """Redosled stavki projekta: korpus, front, leđa, pa dodatni po indeksu."""
     podaci = podaci or {}
     red = []
     korpus = str(podaci.get("carcass_material") or "").strip()
     front = str(podaci.get("front_material") or "").strip()
+    ledja = str(podaci.get("back_material") or "").strip()
     if korpus:
         red.append(("korpus", korpus))
     if front:
         red.append(("front", front))
+    if ledja:
+        red.append(("ledja", ledja))
     for indeks, zapis in enumerate(podaci.get("extra_materials") or []):
         _uloga, natpis = rastavi_dodatni(zapis)
         natpis = str(natpis or "").strip()
