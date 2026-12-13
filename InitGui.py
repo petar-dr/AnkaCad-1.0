@@ -29,8 +29,11 @@ class AnkaCad1Workbench(Workbench):
         )
         traka.prati_dokumente()
         traka.zakazi_natpis()
+        import ankacad.gui.body_command as _telo_element
         import ankacad.gui.isolate_command as izolacija
         import ankacad.gui.project_dock as projekat_panel
+
+        _telo_element.COMMAND
 
         izolacija.registruj()
         projekat_panel.zakazi()
@@ -53,3 +56,12 @@ class AnkaCad1Workbench(Workbench):
 
 
 Gui.addWorkbench(AnkaCad1Workbench())
+
+try:
+    import ankacad.gui.body_command as _telo_element
+    import ankacad.gui.isolate_command as _izolacija
+
+    _telo_element.COMMAND
+    _izolacija.registruj()
+except Exception:
+    pass

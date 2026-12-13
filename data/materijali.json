@@ -1,5 +1,5 @@
 {
-  "azurirano": "2026-12-08T15:58:08",
+  "azurirano": "2026-12-12T16:03:22",
   "materijali": [
     {
       "id": "01a204c2-0f3f-71eb-bef6-79c00b4078c9",
@@ -9,11 +9,12 @@
       "length": 2800,
       "width": 2070,
       "thickness": 4,
+      "panel_type": "HDF",
       "texture": false,
       "created_by": "superadmin",
       "image_url": "/media/panel_catalog/0401000_4.jpg",
       "thumb_url": "/media/panel_catalog/0401000_4_thumb.webp",
-      "thumb_local": "01a204c2-0f3f-71eb-bef6-79c00b4078c9.webp",
+      "thumb_local": "01a204c2-0f3f-71eb-bef6-79c00b4078c9.jpg",
       "texture_local": "01a204c2-0f3f-71eb-bef6-79c00b4078c9.jpg",
       "color": null
     },
@@ -25,11 +26,12 @@
       "length": 2800,
       "width": 2070,
       "thickness": 18,
+      "panel_type": "Univer",
       "texture": false,
       "created_by": "superadmin",
       "image_url": "/media/panel_catalog/121FS02_18.jpg",
       "thumb_url": "/media/panel_catalog/121FS02_18_thumb.webp",
-      "thumb_local": "01a107e7-ef0d-70ad-8c51-7cd7863f7591.webp",
+      "thumb_local": "01a107e7-ef0d-70ad-8c51-7cd7863f7591.jpg",
       "texture_local": "01a107e7-ef0d-70ad-8c51-7cd7863f7591.jpg",
       "color": null
     },
@@ -41,11 +43,12 @@
       "length": 2800,
       "width": 2070,
       "thickness": 18,
+      "panel_type": "Univer",
       "texture": true,
       "created_by": "superadmin",
       "image_url": "/media/panel_catalog/F206ST9_18.jpg",
       "thumb_url": "/media/panel_catalog/F206ST9_18_thumb.webp",
-      "thumb_local": "01a15570-c280-70ba-a641-86c552d9b57d.webp",
+      "thumb_local": "01a15570-c280-70ba-a641-86c552d9b57d.jpg",
       "texture_local": "01a15570-c280-70ba-a641-86c552d9b57d.jpg",
       "color": null
     },
@@ -57,11 +60,12 @@
       "length": 2800,
       "width": 2070,
       "thickness": 18,
+      "panel_type": "Univer",
       "texture": true,
       "created_by": "superadmin",
       "image_url": "/media/panel_catalog/H1180ST37_18.jpg",
       "thumb_url": "/media/panel_catalog/H1180ST37_18_thumb.webp",
-      "thumb_local": "01a1556b-daf5-7288-b799-e3b5106a0642.webp",
+      "thumb_local": "01a1556b-daf5-7288-b799-e3b5106a0642.jpg",
       "texture_local": "01a1556b-daf5-7288-b799-e3b5106a0642.jpg",
       "color": null
     },
@@ -73,11 +77,12 @@
       "length": 2800,
       "width": 2070,
       "thickness": 18,
+      "panel_type": "Univer",
       "texture": false,
       "created_by": "superadmin",
       "image_url": "/media/panel_catalog/U702ST9_18.jpg",
       "thumb_url": "/media/panel_catalog/U702ST9_18_thumb.webp",
-      "thumb_local": "01a1556d-557a-77b4-8d76-f755fc1215c9.webp",
+      "thumb_local": "01a1556d-557a-77b4-8d76-f755fc1215c9.jpg",
       "texture_local": "01a1556d-557a-77b4-8d76-f755fc1215c9.jpg",
       "color": null
     }

@@ -175,6 +175,7 @@ def normalizuj(stavka):
         "length": stavka.get("length"),
         "width": stavka.get("width"),
         "thickness": stavka.get("thickness"),
+        "panel_type": str(stavka.get("panel_type") or "").strip(),
         "texture": bool(stavka.get("texture")),
         "created_by": str(stavka.get("created_by") or ""),
         "image_url": _izvuci_url(stavka, "image_url", "image"),

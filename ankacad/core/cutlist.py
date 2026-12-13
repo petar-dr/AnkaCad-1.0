@@ -13,6 +13,7 @@ KOLONE = (
     ("k4", "K4"),
     ("materijal", "Materijal"),
     ("debljina", "Debljina"),
+    ("kolicina", "Količina"),
     ("sklop", "Sklop"),
 )
 
@@ -41,25 +42,40 @@ def _ivice(spec):
     return duzina, sirina, ivice
 
 
+def _kljuc(red):
+    return tuple(red[kljuc] for kljuc, _naslov in KOLONE if kljuc not in ("rb", "kolicina"))
+
+
 def redovi(specovi):
-    """Jedan red po ploči. Žica 1 menja dužinu sa širinom i par K1/K2 sa K3/K4."""
+    """Iste ploče idu u jedan red, a količina je broj komada.
+
+    Žica 1 menja dužinu sa širinom i par K1/K2 sa K3/K4.
+    """
     rezultat = []
-    for rb, spec in enumerate(specovi or [], start=1):
+    po_kljucu = {}
+    for spec in specovi or []:
         duzina, sirina, ivice = _ivice(spec)
         sifra = str((spec.material or {}).get("decor_code") or "")
-        rezultat.append(
-            {
-                "rb": str(rb),
-                "oznaka": str(spec.name or ""),
-                "duzina": _mera(duzina),
-                "k1": prikaz(ivice["K1"], spec.thickness, sifra, True),
-                "k2": prikaz(ivice["K2"], spec.thickness, sifra, True),
-                "sirina": _mera(sirina),
-                "k3": prikaz(ivice["K3"], spec.thickness, sifra, True),
-                "k4": prikaz(ivice["K4"], spec.thickness, sifra, True),
-                "materijal": _materijal(spec),
-                "debljina": _mera(spec.thickness),
-                "sklop": str(spec.assembly or ""),
-            }
-        )
+        red = {
+            "oznaka": str(spec.name or ""),
+            "duzina": _mera(duzina),
+            "k1": prikaz(ivice["K1"], spec.thickness, sifra, True),
+            "k2": prikaz(ivice["K2"], spec.thickness, sifra, True),
+            "sirina": _mera(sirina),
+            "k3": prikaz(ivice["K3"], spec.thickness, sifra, True),
+            "k4": prikaz(ivice["K4"], spec.thickness, sifra, True),
+            "materijal": _materijal(spec),
+            "debljina": _mera(spec.thickness),
+            "sklop": str(spec.assembly or ""),
+        }
+        kljuc = _kljuc(red)
+        postojeci = po_kljucu.get(kljuc)
+        if postojeci is not None:
+            postojeci["kolicina"] = str(int(postojeci["kolicina"]) + 1)
+            continue
+        red["kolicina"] = "1"
+        po_kljucu[kljuc] = red
+        rezultat.append(red)
+    for indeks, red in enumerate(rezultat, start=1):
+        red["rb"] = str(indeks)
     return rezultat

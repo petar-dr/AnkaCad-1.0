@@ -29,7 +29,6 @@ def _sacuvaj():
     podaci = forma.podaci()
     doc = FreeCAD.ActiveDocument
     stari = get_project_data(doc) if doc is not None else None
-    sacuvano = False
     _miruje = True
     try:
         if doc is None:
@@ -51,13 +50,8 @@ def _sacuvaj():
             return
         doc.commitTransaction()
         zakazi_natpis()
-        sacuvano = True
     finally:
         _miruje = False
-    if sacuvano:
-        from ankacad.gui.konfigurator_dock import zakazi_osvezi
-
-        zakazi_osvezi()
 
 
 def osvezi():
@@ -103,14 +97,6 @@ def _skloni_stari_konfigurator(prozor):
     prozor.removeDockWidget(stari)
     stari.hide()
     stari.deleteLater()
-
-
-def _tab(indeks):
-    if _dock is None or _dock.tabovi.tabText(indeks) != "Konfigurator":
-        return
-    from ankacad.gui.konfigurator_dock import osvezi as osvezi_konfigurator
-
-    osvezi_konfigurator()
 
 
 def _skini_overlay():
@@ -180,8 +166,6 @@ def prikazi():
             pomeranje = QtWidgets.QDockWidget.DockWidgetFeature.DockWidgetMovable
             plutanje = QtWidgets.QDockWidget.DockWidgetFeature.DockWidgetFloatable
         _dock.setFeatures(pomeranje | plutanje)
-        tabovi = QtWidgets.QTabWidget()
-        _dock.tabovi = tabovi
         omot = QtWidgets.QWidget()
         raspored = QtWidgets.QVBoxLayout(omot)
         raspored.setContentsMargins(6, 6, 6, 6)
@@ -194,17 +178,10 @@ def prikazi():
         skrol.setWidgetResizable(True)
         skrol.setFrameShape(QtWidgets.QFrame.NoFrame)
         skrol.setWidget(omot)
-        tabovi.addTab(skrol, NASLOV)
-        from ankacad.gui.konfigurator_dock import napravi as napravi_konfigurator
-
-        tabovi.addTab(napravi_konfigurator(tabovi), "Konfigurator")
-        tabovi.currentChanged.connect(_tab)
-        _dock.setWidget(tabovi)
+        _dock.setWidget(skrol)
         _posmatrac = _Posmatrac()
         FreeCAD.addDocumentObserver(_posmatrac)
         _skloni_stari_konfigurator(prozor)
-    from ankacad.gui.konfigurator_dock import osvezi as osvezi_konfigurator
-
     if not _ima_projekat():
         _dock.hide()
         return
@@ -214,7 +191,6 @@ def prikazi():
     if sveze:
         _dock.dokument = doc
         osvezi()
-        osvezi_konfigurator()
     _dock.setWindowTitle(NASLOV)
     _usidri(_dock)
     _dock.show()

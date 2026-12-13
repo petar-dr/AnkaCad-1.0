@@ -27,6 +27,7 @@ def _svojstvo(obj, tip, ime, grupa, opis, podrazumevano=None):
 
 def osiguraj_svojstva(obj):
     _svojstvo(obj, "App::PropertyString", "Key", "AnkaCad", "Ključ ploče", "loose")
+    _svojstvo(obj, "App::PropertyString", "Outline", "AnkaCad", "Kontura ploče: pravougaonik, trougao ili krug", "")
     _svojstvo(obj, "App::PropertyString", "NameSr", "AnkaCad", "Oznaka elementa", "")
     _svojstvo(obj, "App::PropertyString", "AssemblyCode", "AnkaCad", "Oznaka sklopa", "")
     _svojstvo(obj, "App::PropertyLength", "Length", "AnkaCad", "Dužina duž žice", 720)
@@ -320,7 +321,7 @@ def _ucitaj_coin():
     return _coin
 
 
-def _postavi_cvorove(coin, koren, putanja, osa_s, osa_t, sx, sy, sz):
+def _postavi_cvorove(coin, koren, putanja, osa_s, osa_t, sx, sy, sz, smer_s=None, smer_t=None):
     _skloni_cvor(koren, "AnkaCadTekstura")
     _skloni_cvor(koren, "AnkaCadTeksturaKoord")
     if not putanja:
@@ -332,8 +333,9 @@ def _postavi_cvorove(coin, koren, putanja, osa_s, osa_t, sx, sy, sz):
     tekstura.wrapS.setValue(_coin_enum(coin.SoTexture2.CLAMP, 1))
     tekstura.wrapT.setValue(_coin_enum(coin.SoTexture2.CLAMP, 1))
     mere = {"x": sx, "y": sy, "z": sz}
-    smer_s = _vektor_ose(osa_s, mere.get(osa_s, 0))
-    smer_t = _vektor_ose(osa_t, mere.get(osa_t, 0))
+    if not (smer_s and smer_t):
+        smer_s = _vektor_ose(osa_s, mere.get(osa_s, 0))
+        smer_t = _vektor_ose(osa_t, mere.get(osa_t, 0))
     if smer_s and smer_t:
         koordinate = coin.SoTextureCoordinatePlane()
         koordinate.setName("AnkaCadTeksturaKoord")
@@ -718,9 +720,63 @@ def _ubaci_kant(koren, omot):
         grupa.insertChild(cvor, 0)
 
 
+def _postavi_kant_konture(coin, koren, body):
+    """Traka prati spoljnu konturu trougla ili kruga. Oblik se ne menja."""
+    try:
+        from ankacad.objects.outline import lokalni_oblik, procitaj_oblik
+
+        kontura = procitaj_oblik(lokalni_oblik(body))
+    except Exception:
+        return
+    if not kontura or not _podesavanja_kanta().get("prikaz", True):
+        return
+    try:
+        normala = FreeCAD.Vector(*(kontura.get("normala") or (0, 0, 1)))
+        if normala.Length <= 1e-9:
+            normala = FreeCAD.Vector(0, 0, 1)
+        else:
+            normala.normalize()
+        omot = coin.SoSeparator()
+        omot.setName("AnkaCadKant")
+        ima = False
+        for indeks, ivica in enumerate(kontura.get("ivice") or []):
+            kljuc = f"K{indeks + 1}"
+            _sifra, debljina = rastavi(getattr(body, f"Edge{kljuc}", ""))
+            tacke = ivica.get("tacke") or []
+            if not debljina or len(tacke) < 2:
+                continue
+            boja, _putanja, _smer = _izgled_ivice(body, kljuc)
+            deo = coin.SoSeparator()
+            deo.addChild(_materijal_cvora(coin, boja))
+            try:
+                stil = coin.SoDrawStyle()
+                stil.lineWidth.setValue(6.0)
+                deo.addChild(stil)
+            except Exception:
+                pass
+            koordinate = coin.SoCoordinate3()
+            koordinate.point.setNum(len(tacke))
+            for i, tacka in enumerate(tacke):
+                p = FreeCAD.Vector(*tacka) + normala * 0.4
+                koordinate.point.set1Value(i, p.x, p.y, p.z)
+            linija = coin.SoLineSet()
+            linija.numVertices.setValue(len(tacke))
+            deo.addChild(koordinate)
+            deo.addChild(linija)
+            omot.addChild(deo)
+            ima = True
+        if ima:
+            _ubaci_kant(koren, omot)
+    except Exception:
+        _skloni_cvor(koren, "AnkaCadKant")
+
+
 def _postavi_kant(coin, koren, body):
     """Traka je u gabaritu ploče. Oblik ploče se ne menja."""
     _skloni_cvor(koren, "AnkaCadKant")
+    if str(getattr(body, "Outline", "") or "") in ("trougao", "krug"):
+        _postavi_kant_konture(coin, koren, body)
+        return
     spec = _spec_iz_objekta(body)
     ploce = kutije(_mm(spec.length), _mm(spec.width), _mm(spec.thickness), _debljine_traka(body))
     if not ploce:
@@ -869,6 +925,15 @@ def _primeni_izgled(body):
         bool((_nadji_materijal(body) or {}).get("texture")),
         okret,
     )
+    try:
+        from ankacad.objects.outline import smer_teksture
+
+        vektori = smer_teksture(body)
+    except Exception:
+        vektori = None
+    smer_s = smer_t = None
+    if vektori:
+        smer_s, smer_t = vektori
     coin = _ucitaj_coin()
     for objekat in (body, _kutija(body)):
         if objekat is None:
@@ -889,7 +954,7 @@ def _primeni_izgled(body):
         if koren is None:
             continue
         try:
-            _postavi_cvorove(coin, koren, putanja, osa_s, osa_t, sx, sy, sz)
+            _postavi_cvorove(coin, koren, putanja, osa_s, osa_t, sx, sy, sz, smer_s, smer_t)
             if objekat is body:
                 _postavi_kant(coin, koren, body)
         except Exception:
@@ -1022,6 +1087,54 @@ def napravi(doc, spec):
     kutija.Length = sx
     kutija.Width = sy
     kutija.Height = sz
+    primeni_izgled(body)
+    return body
+
+
+def je_kontura(obj):
+    """Telo iz Part Design-a: oblik ostaje, mere se ne crtaju kao kutija."""
+    if not je_element(obj):
+        return False
+    oblik = str(getattr(obj, "Outline", "") or "")
+    if oblik in ("trougao", "krug"):
+        return True
+    return oblik == "pravougaonik" and _kutija(obj) is None
+
+
+def azuriraj(body, spec, pun_okret=False):
+    """Upisuje mere, materijal i kant na postojeći element. Ime i ose ostaju."""
+    proveri(spec)
+    odlozi_izgled(True)
+    try:
+        osiguraj_svojstva(body)
+        body.Length = float(spec.length)
+        body.Width = float(spec.width)
+        body.Thickness = float(spec.thickness)
+        okret = int(getattr(spec, "texture_turn", 0) or 0)
+        if not (spec.material or {}).get("texture"):
+            okret = 0
+        elif not pun_okret:
+            okret = okret % 2
+        body.TextureTurn = okret
+        for kljuc in ("K1", "K2", "K3", "K4"):
+            sirovo = str((spec.edges or {}).get(kljuc) or "")
+            if "/" in sirovo:
+                body_zapis = sirovo
+            else:
+                body_zapis = zapis(_sifra_zapisa((spec.edge_materials or {}).get(kljuc)), spec.thickness, sirovo)
+            setattr(body, f"Edge{kljuc}", body_zapis)
+        materijal = spec.material or {}
+        body.MaterialId = str(materijal.get("id") or "")
+        body.MaterialCode = str(materijal.get("decor_code") or "")
+        body.MaterialName = str(materijal.get("name") or "")
+        body.MaterialMaker = str(materijal.get("manufacturer") or "")
+        body.MaterialTexture = lokalna_tekstura(materijal, THUMB_DIR)
+        from ankacad.objects.project import vezi_slotove
+
+        vezi_slotove(body)
+        uskladi_kutiju(body)
+    finally:
+        odlozi_izgled(False)
     primeni_izgled(body)
     return body
 

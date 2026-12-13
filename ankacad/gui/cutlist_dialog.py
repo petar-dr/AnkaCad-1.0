@@ -5,7 +5,7 @@ from ankacad.objects.panel import specifikacije
 from ankacad.qt import QtCore, QtGui, QtWidgets, samo_zatvori
 
 _prozor = None
-_SREDINA = {"rb", "duzina", "sirina", "debljina", "sklop", "k1", "k2", "k3", "k4"}
+_SREDINA = {"rb", "kolicina", "duzina", "sirina", "debljina", "sklop", "k1", "k2", "k3", "k4"}
 _TEZINA = {
     "rb": 2,
     "oznaka": 4,
@@ -17,6 +17,7 @@ _TEZINA = {
     "k4": 5,
     "materijal": 12,
     "debljina": 4,
+    "kolicina": 4,
     "sklop": 4,
 }
 
@@ -32,7 +33,8 @@ class KrojnaListaProzor(QtWidgets.QDialog):
         self.setWindowFlag(QtCore.Qt.Window, True)
         samo_zatvori(self)
         self.setAttribute(QtCore.Qt.WA_DeleteOnClose, True)
-        self.resize(960, 480)
+        self.setMinimumSize(1200, 520)
+        self.resize(1400, 640)
         raspored = QtWidgets.QVBoxLayout(self)
         raspored.setContentsMargins(0, 0, 0, 0)
         raspored.setSpacing(0)

@@ -4,7 +4,7 @@ import os
 _POCETNE = ["0.5", "1", "2"]
 _IVICE = ("K1", "K2", "K3", "K4")
 _TIPOVI = ("donji", "gornji")
-_ELEMENTI = ("Donja ploča", "Gornja ploča", "Leva stranica", "Desna stranica", "Leđa")
+_ELEMENTI = ("Donja ploča", "Gornja ploča", "Leva stranica", "Desna stranica", "Leđa", "Vertikala", "Horizontala")
 
 
 def sirina_trake(debljina_ploce):

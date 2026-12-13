@@ -90,6 +90,89 @@ def _projekat_dokumenta():
         return {}
 
 
+def _isti_materijal(prvi, drugi):
+    if not isinstance(prvi, dict) or not isinstance(drugi, dict):
+        return False
+    if prvi.get("id") and drugi.get("id") and str(prvi.get("id")) == str(drugi.get("id")):
+        return True
+    if str(prvi.get("decor_code") or "") != str(drugi.get("decor_code") or ""):
+        return False
+    if str(prvi.get("name") or "") != str(drugi.get("name") or ""):
+        return False
+    try:
+        return abs(float(prvi.get("thickness") or 0) - float(drugi.get("thickness") or 0)) < 0.2
+    except (TypeError, ValueError):
+        return False
+
+
+def oznaci_materijal(combo, materijal):
+    """Bira zapis u listi. Ako ga nema, dodaje ga da prozor pokaže sačuvanu ploču."""
+    if not isinstance(materijal, dict):
+        return False
+    for indeks in range(combo.count()):
+        if _isti_materijal(combo.itemData(indeks), materijal):
+            combo.setCurrentIndex(indeks)
+            return True
+    combo.addItem(_natpis_materijala(materijal), materijal)
+    combo.setCurrentIndex(combo.count() - 1)
+    return True
+
+
+def materijal_sa_elementa(element, katalog):
+    ident = str(getattr(element, "MaterialId", "") or "")
+    sifra = str(getattr(element, "MaterialCode", "") or "")
+    naziv = str(getattr(element, "MaterialName", "") or "")
+    try:
+        from ankacad.objects.panel import _mm
+
+        debljina = _mm(element.Thickness)
+    except Exception:
+        debljina = 0
+    pogodni = []
+    for materijal in katalog or []:
+        if not isinstance(materijal, dict):
+            continue
+        if ident and str(materijal.get("id") or "") == ident:
+            return materijal
+        if sifra and str(materijal.get("decor_code") or "") == sifra and str(materijal.get("name") or "") == naziv:
+            pogodni.append(materijal)
+    if pogodni:
+        pogodni.sort(key=lambda materijal: abs(float(materijal.get("thickness") or 0) - debljina))
+        return pogodni[0]
+    if not (ident or sifra or naziv):
+        return None
+    return {
+        "id": ident,
+        "decor_code": sifra,
+        "name": naziv,
+        "manufacturer": str(getattr(element, "MaterialMaker", "") or ""),
+        "thickness": debljina,
+    }
+
+
+def stanje_kanta(element, materijal, projekat):
+    from ankacad.core.kant import rastavi
+
+    natpis = _natpis_materijala(materijal) if isinstance(materijal, dict) else ""
+    sifra_ploce = str((materijal or {}).get("decor_code") or "")
+    dozvoljeni = dozvoljeni_kant_materijali(natpis, projekat)
+    stanje = {}
+    for kljuc in _IVICE:
+        sifra, traka = rastavi(getattr(element, f"Edge{kljuc}", ""))
+        prati = not sifra or sifra == sifra_ploce
+        materijal_ivice = ""
+        if traka and not prati:
+            for kandidat in dozvoljeni:
+                tekst = str(kandidat or "").strip()
+                if tekst == sifra or tekst.startswith(sifra + " "):
+                    materijal_ivice = tekst
+                    break
+            if not materijal_ivice:
+                prati = True
+        stanje[kljuc] = {"traka": traka, "materijal": materijal_ivice, "prati": prati}
+    return stanje
+
+
 def _natpis_materijala(materijal):
     sifra = str((materijal or {}).get("decor_code") or "")
     naziv = str((materijal or {}).get("name") or "")
@@ -262,7 +345,7 @@ class CrtezKanta(QtWidgets.QWidget):
 
 
 class PanelDijalog(QtWidgets.QDialog):
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, pocetno=None):
         super().__init__(parent)
         self.setWindowTitle("Element")
         samo_zatvori(self)
@@ -336,8 +419,11 @@ class PanelDijalog(QtWidgets.QDialog):
 
         self.duzina.valueChanged.connect(self._osvezi_crtez)
         self.sirina.valueChanged.connect(self._osvezi_crtez)
-        self._postavi_korpus()
-        self._osvezi_crtez()
+        if pocetno:
+            self._primeni_pocetno(pocetno)
+        else:
+            self._postavi_korpus()
+            self._osvezi_crtez()
 
         dugmad = QtWidgets.QDialogButtonBox(
             QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel
@@ -361,6 +447,30 @@ class PanelDijalog(QtWidgets.QDialog):
         except Exception:
             host = ""
         return pix_iz_fajla(lokalni_thumb(materijal, THUMB_DIR, host))
+
+    def _primeni_pocetno(self, pocetno):
+        self.duzina.setValue(max(1, int(round(float(pocetno.get("duzina") or 1)))))
+        self.sirina.setValue(max(1, int(round(float(pocetno.get("sirina") or 1)))))
+        oznaci_materijal(self.materijal, pocetno.get("materijal"))
+        kant = pocetno.get("kant") or {}
+        for kljuc in _IVICE:
+            stanje = kant.get(kljuc) or {}
+            self._kant[kljuc].blockSignals(True)
+            indeks = self._kant[kljuc].findData(str(stanje.get("traka") or ""))
+            self._kant[kljuc].setCurrentIndex(indeks if indeks >= 0 else 0)
+            self._kant[kljuc].blockSignals(False)
+            self._kant_prati[kljuc] = bool(stanje.get("prati", True))
+        self._osvezi_kant_materijale()
+        for kljuc in _IVICE:
+            stanje = kant.get(kljuc) or {}
+            if stanje.get("prati", True) or not stanje.get("materijal"):
+                continue
+            combo = self._kant_materijal[kljuc]
+            indeks = combo.findText(str(stanje.get("materijal") or ""))
+            if indeks >= 0:
+                combo.setCurrentIndex(indeks)
+        self._okret = int(pocetno.get("okret") or 0) % 2
+        self._osvezi_crtez()
 
     def _postavi_korpus(self):
         natpis = str((self._projekat or {}).get("carcass_material") or "").strip()

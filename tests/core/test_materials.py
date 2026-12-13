@@ -17,8 +17,10 @@ class MaterialsTest(unittest.TestCase):
 
     def test_normalizuj_odbacuje_prazno(self):
         self.assertIsNone(normalizuj("nije dict"))
-        cist = normalizuj({"decor_code": "U702", "name": "Kašmir", "thickness": 18})
+        cist = normalizuj({"decor_code": "U702", "name": "Kašmir", "thickness": 18, "panel_type": " Iverica "})
         self.assertEqual(cist["decor_code"], "U702")
+        self.assertEqual(cist["panel_type"], "Iverica")
+        self.assertEqual(normalizuj({"decor_code": "A"})["panel_type"], "")
         self.assertFalse(cist["texture"])
 
     def test_tekstura_url(self):
@@ -49,7 +51,7 @@ class MaterialsTest(unittest.TestCase):
             if url.endswith("/users/login"):
                 return 200, json.dumps({"access_token": "t"})
             return 200, json.dumps({"data": [
-                {"id": "1", "decor_code": "B", "name": "Dva", "thickness": 18, "manufacturer": "Egger"},
+                {"id": "1", "decor_code": "B", "name": "Dva", "thickness": 18, "manufacturer": "Egger", "panel_type": "MDF"},
                 {"decor_code": ""},
             ]})
 
@@ -58,6 +60,7 @@ class MaterialsTest(unittest.TestCase):
             zapis = azuriraj("http://host", "ana", "tajna", put, os.path.join(tmp, "thumbs"), transport)
         self.assertEqual(len(zapis["materijali"]), 1)
         self.assertEqual(zapis["materijali"][0]["decor_code"], "B")
+        self.assertEqual(zapis["materijali"][0]["panel_type"], "MDF")
         self.assertEqual(pozivi[0][0], "POST")
         self.assertIn("/warehouse/panel-catalog/getAll", pozivi[1][1])
 

@@ -258,12 +258,6 @@ class _Gabarit:
                 obj.Document.recompute()
             except Exception:
                 pass
-            try:
-                from ankacad.gui.konfigurator_dock import zakazi_osvezi
-
-                zakazi_osvezi()
-            except Exception:
-                pass
         finally:
             _miruje = False
 

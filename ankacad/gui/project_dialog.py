@@ -2,6 +2,7 @@ from ankacad import THUMB_DIR
 from ankacad.core.materials import lokalni_thumb
 from ankacad.core.project import (
     PODRAZUMEVANI_NAZIV,
+    je_hdf,
     natpis_materijala,
     obavezno_popunjeno,
     rastavi_dodatni,
@@ -151,9 +152,14 @@ class CreateProjectDialog(QtWidgets.QDialog):
             self.setMinimumWidth(560)
         self._po_natpisu = {}
         self._slike = {}
+        self._hdf = set()
         for materijal in materijali or []:
-            self._po_natpisu[natpis_materijala(materijal)] = materijal
+            natpis = natpis_materijala(materijal)
+            self._po_natpisu[natpis] = materijal
+            if je_hdf(materijal):
+                self._hdf.add(natpis)
         self._natpisi = list(self._po_natpisu)
+        self._natpisi_bez_hdf = [natpis for natpis in self._natpisi if natpis not in self._hdf]
         podaci = podaci or {}
 
         layout = QtWidgets.QVBoxLayout(self)
@@ -168,11 +174,11 @@ class CreateProjectDialog(QtWidgets.QDialog):
         self.pozicija.setPlaceholderText("npr. P-01, Poz. 1, Hodnik")
         forma.addRow("Pozicija:", self.pozicija)
 
-        self.korpus = _combo_materijala(self._natpisi, podaci.get("carcass_material") or "", ugradjen)
-        self.front = _combo_materijala(self._natpisi, podaci.get("front_material") or "", ugradjen)
+        self.korpus = _combo_materijala(self._natpisi_bez_hdf, self._bez_hdf(podaci.get("carcass_material")), ugradjen)
+        self.front = _combo_materijala(self._natpisi_bez_hdf, self._bez_hdf(podaci.get("front_material")), ugradjen)
         self.ledja = _combo_materijala(self._natpisi, podaci.get("back_material") or "", ugradjen)
-        self.korpus.currentTextChanged.connect(lambda _tekst: self._osvezi_izbore_dodatnih())
-        self.front.currentTextChanged.connect(lambda _tekst: self._osvezi_izbore_dodatnih())
+        self.korpus.currentTextChanged.connect(lambda _tekst: self._promena_korpusa_ili_fronta(self.korpus))
+        self.front.currentTextChanged.connect(lambda _tekst: self._promena_korpusa_ili_fronta(self.front))
         self.ledja.currentTextChanged.connect(lambda _tekst: self._osvezi_izbore_dodatnih())
         forma.addRow("Materijal korpusa:", self._sa_kockom(self.korpus))
         forma.addRow("Materijal frontova:", self._sa_kockom(self.front))
@@ -228,6 +234,20 @@ class CreateProjectDialog(QtWidgets.QDialog):
         osvezi()
         return omot
 
+    def _bez_hdf(self, natpis):
+        natpis = str(natpis or "").strip()
+        if natpis in self._hdf:
+            return ""
+        return natpis
+
+    def _promena_korpusa_ili_fronta(self, combo):
+        tekst = (combo.currentText() or "").strip()
+        if tekst in self._hdf:
+            combo.blockSignals(True)
+            combo.setCurrentIndex(0)
+            combo.blockSignals(False)
+        self._osvezi_izbore_dodatnih()
+
     def _zabranjeni(self):
         return {self._izbor(self.korpus), self._izbor(self.front), self._izbor(self.ledja)} - {""}
 
@@ -260,6 +280,13 @@ class CreateProjectDialog(QtWidgets.QDialog):
         self._dodatni.setVisible(self._redovi.count() > 0)
 
     def spremno(self):
+        if self._izbor(self.korpus) in self._hdf or self._izbor(self.front) in self._hdf:
+            QtWidgets.QMessageBox.warning(
+                self,
+                self.windowTitle() or "Projekat",
+                "HDF ne može biti materijal korpusa ni materijal frontova.",
+            )
+            return False
         if obavezno_popunjeno(
             {
                 "name": self.naziv.text(),
@@ -292,8 +319,8 @@ class CreateProjectDialog(QtWidgets.QDialog):
         return {
             "name": naziv,
             "position": self.pozicija.text().strip(),
-            "carcass_material": self._izbor(self.korpus),
-            "front_material": self._izbor(self.front),
+            "carcass_material": self._bez_hdf(self._izbor(self.korpus)),
+            "front_material": self._bez_hdf(self._izbor(self.front)),
             "back_material": self._izbor(self.ledja),
             "extra_materials": dodatni,
         }

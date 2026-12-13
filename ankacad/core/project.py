@@ -12,6 +12,11 @@ _REZERVA = (
 )
 
 
+def je_hdf(materijal):
+    """Ploča tipa HDF. Korpus i frontovi je ne mogu koristiti."""
+    return str((materijal or {}).get("panel_type") or "").strip().casefold() == "hdf"
+
+
 def natpis_materijala(materijal):
     sifra = str((materijal or {}).get("decor_code") or "").strip()
     naziv = str((materijal or {}).get("name") or "").strip()

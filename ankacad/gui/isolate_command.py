@@ -226,6 +226,20 @@ def _sam_na_prikazu():
 
 def _stavke():
     stavke = []
+    try:
+        from ankacad.gui.edit_command import stavke as stavke_izmene
+
+        stavke.extend(stavke_izmene())
+    except Exception as greska:
+        FreeCAD.Console.PrintWarning(f"AnkaCad: {greska}\n")
+    try:
+        from ankacad.gui.body_command import stavka_menija
+
+        kreiraj = stavka_menija()
+    except Exception:
+        kreiraj = None
+    if kreiraj:
+        stavke.append(kreiraj)
     elementi = _izbor()
     sam = _sam_na_prikazu()
     if len(elementi) == 1 and not sam:

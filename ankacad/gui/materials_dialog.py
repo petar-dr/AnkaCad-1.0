@@ -16,6 +16,7 @@ from ankacad.qt import QtCore, QtGui, QtWidgets, samo_zatvori
 from ankacad.settings import api_host, sacuvaj_api_host, sacuvaj_username, username
 
 THUMB_VELICINA = 48
+KOLONA_DEKOR = 7
 
 
 def fmt_datum(kada):
@@ -136,8 +137,6 @@ class LevaIvicaDelegate(QtWidgets.QStyledItemDelegate):
 
 
 class TabelaMaterijala(QtWidgets.QTableWidget):
-    _HOVER = QtGui.QColor(220, 232, 246)
-
     def __init__(self, rows=0, cols=0, parent=None):
         super().__init__(rows, cols, parent)
         self._hover_red = -1
@@ -179,9 +178,20 @@ class TabelaMaterijala(QtWidgets.QTableWidget):
                 if item is None:
                     continue
                 if r == row:
-                    item.setBackground(self._HOVER)
+                    item.setBackground(self._boja_hovera())
                 else:
                     item.setBackground(QtGui.QBrush())
+
+    def _boja_hovera(self):
+        """Svetla tema zadržava plavi red. Crna dobija tamniji red da svetao tekst ostane čitljiv."""
+        osnova = self.palette().color(QtGui.QPalette.Base)
+        if osnova.lightness() >= 128:
+            return QtGui.QColor(220, 232, 246)
+        return QtGui.QColor(
+            min(255, osnova.red() + 36),
+            min(255, osnova.green() + 44),
+            min(255, osnova.blue() + 58),
+        )
 
 
 class LoginDijalog(QtWidgets.QDialog):
@@ -224,7 +234,7 @@ class MaterijaliDijalog(QtWidgets.QDialog):
         super().__init__(parent)
         self.setWindowTitle("Materijali")
         samo_zatvori(self)
-        self.resize(1100, 540)
+        self.resize(1200, 540)
 
         layout = QtWidgets.QVBoxLayout(self)
 
@@ -236,6 +246,7 @@ class MaterijaliDijalog(QtWidgets.QDialog):
 
         filtri = QtWidgets.QHBoxLayout()
         self.filter_proizvodjac = self._napravi_filter(filtri, "Proizvođač:")
+        self.filter_tip = self._napravi_filter(filtri, "Tip:")
         self.filter_tekstura = self._napravi_filter(filtri, "Tekstura:")
         self.filter_debljina = self._napravi_filter(filtri, "Debljina:")
         self.filter_dimenzije = self._napravi_filter(filtri, "Dimenzije:")
@@ -258,9 +269,9 @@ class MaterijaliDijalog(QtWidgets.QDialog):
         vrh.addWidget(self.btn_azuriraj)
         layout.addLayout(vrh)
 
-        self.tabela = TabelaMaterijala(0, 7)
+        self.tabela = TabelaMaterijala(0, 8)
         self.tabela.setHorizontalHeaderLabels(
-            ["Šifra", "Naziv", "Proizvođač", "Tekstura", "Debljina", "Dimenzije", "Dekori"]
+            ["Šifra", "Naziv", "Tip", "Proizvođač", "Tekstura", "Debljina", "Dimenzije", "Dekori"]
         )
         self.tabela.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
         self.tabela.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectRows)
@@ -274,15 +285,15 @@ class MaterijaliDijalog(QtWidgets.QDialog):
         vh.setDefaultSectionSize(THUMB_VELICINA + 10)
         header = self.tabela.horizontalHeader()
         header.setStretchLastSection(False)
-        self._sirine_kolona = (130, 180, 120, 80, 80, 130, 80)
+        self._sirine_kolona = (130, 180, 110, 120, 80, 80, 130, 80)
         for i, w in enumerate(self._sirine_kolona):
             header.setSectionResizeMode(i, QtWidgets.QHeaderView.Fixed)
             self.tabela.setColumnWidth(i, w)
         dekor_naslov = QtWidgets.QTableWidgetItem("Dekori")
         dekor_naslov.setTextAlignment(QtCore.Qt.AlignCenter)
-        self.tabela.setHorizontalHeaderItem(6, dekor_naslov)
+        self.tabela.setHorizontalHeaderItem(KOLONA_DEKOR, dekor_naslov)
         self.tabela.setItemDelegateForColumn(0, LevaIvicaDelegate(self.tabela))
-        self.tabela.setItemDelegateForColumn(6, CentriranaIkonaDelegate(self.tabela))
+        self.tabela.setItemDelegateForColumn(KOLONA_DEKOR, CentriranaIkonaDelegate(self.tabela))
         self.tabela.setSizePolicy(
             QtWidgets.QSizePolicy.Maximum, QtWidgets.QSizePolicy.Expanding
         )
@@ -365,7 +376,12 @@ class MaterijaliDijalog(QtWidgets.QDialog):
             {self._dimenzije_tekst(m) for m in svi if self._dimenzije_tekst(m)},
             key=lambda t: t,
         )
+        tipovi = sorted(
+            {str(m.get("panel_type") or "").strip() for m in svi if str(m.get("panel_type") or "").strip()},
+            key=str.casefold,
+        )
         self._napuni_combo(self.filter_proizvodjac, proizvodjaci)
+        self._napuni_combo(self.filter_tip, tipovi)
         self.filter_tekstura.blockSignals(True)
         stara_tekstura = self.filter_tekstura.currentData()
         self.filter_tekstura.clear()
@@ -383,6 +399,7 @@ class MaterijaliDijalog(QtWidgets.QDialog):
             return True
         for combo in (
             self.filter_proizvodjac,
+            self.filter_tip,
             self.filter_tekstura,
             self.filter_debljina,
             self.filter_dimenzije,
@@ -417,6 +434,9 @@ class MaterijaliDijalog(QtWidgets.QDialog):
         proiz = self.filter_proizvodjac.currentData()
         if proiz is not None and (m.get("manufacturer") or "") != proiz:
             return False
+        tip = self.filter_tip.currentData()
+        if tip is not None and str(m.get("panel_type") or "").strip() != tip:
+            return False
         tekstura = self.filter_tekstura.currentData()
         if tekstura is not None and bool(m.get("texture")) != bool(tekstura):
             return False
@@ -439,6 +459,7 @@ class MaterijaliDijalog(QtWidgets.QDialog):
             vrednosti = [
                 m.get("decor_code") or "",
                 m.get("name") or "",
+                m.get("panel_type") or "",
                 m.get("manufacturer") or "",
                 "→" if m.get("texture") else "✕",
                 self._fmt_broj(m.get("thickness")),
@@ -446,7 +467,7 @@ class MaterijaliDijalog(QtWidgets.QDialog):
             ]
             for c, tekst in enumerate(vrednosti):
                 item = QtWidgets.QTableWidgetItem(str(tekst))
-                if c in (0, 2, 3, 4, 5):
+                if c in (0, 2, 3, 4, 5, 6):
                     item.setTextAlignment(QtCore.Qt.AlignCenter)
                 self.tabela.setItem(i, c, item)
             self._stavi_dekor(i, m)
@@ -484,7 +505,7 @@ class MaterijaliDijalog(QtWidgets.QDialog):
         return pix
 
     def _stavi_dekor(self, red, materijal):
-        self.tabela.removeCellWidget(red, 6)
+        self.tabela.removeCellWidget(red, KOLONA_DEKOR)
         item = QtWidgets.QTableWidgetItem()
         item.setTextAlignment(QtCore.Qt.AlignCenter)
         item.setFlags(item.flags() & ~QtCore.Qt.ItemIsEditable)
@@ -495,7 +516,7 @@ class MaterijaliDijalog(QtWidgets.QDialog):
             pix = self._pix_sa_diska(put)
             if pix is not None and not pix.isNull():
                 item.setData(QtCore.Qt.DecorationRole, pix)
-                self.tabela.setItem(red, 6, item)
+                self.tabela.setItem(red, KOLONA_DEKOR, item)
                 if not materijal.get("thumb_local"):
                     materijal["thumb_local"] = os.path.basename(put)
                     self._kes_prljav = True
@@ -509,7 +530,7 @@ class MaterijaliDijalog(QtWidgets.QDialog):
             else:
                 item.setText("…")
                 self._thumb_nit.zatrazi(url)
-        self.tabela.setItem(red, 6, item)
+        self.tabela.setItem(red, KOLONA_DEKOR, item)
 
     def _stigli_thumb(self, url, data):
         pix = self._skaliraj_thumb(pix_iz_bajtova(data))
@@ -517,7 +538,7 @@ class MaterijaliDijalog(QtWidgets.QDialog):
             self._thumbs[url] = pix
         ids = set()
         for r in range(self.tabela.rowCount()):
-            item = self.tabela.item(r, 6)
+            item = self.tabela.item(r, KOLONA_DEKOR)
             if item is None or item.data(QtCore.Qt.UserRole) != url:
                 continue
             item.setText("")

@@ -8,9 +8,9 @@ Workbench se učitava iz ovog foldera. Posle izmene `Init.py`, `InitGui.py` ili 
 
 1. **Kreiraj projekat.** Obavezni su naziv, materijal korpusa i materijal frontova. Ako je upisana pozicija, dokument se zove `naziv_pozicija`, inače samo naziv. Podešavanja projekta se ne prikazuju u stablu modela.
 2. Kad su ta tri polja sačuvana, na traci ostaju **Element**, **Lista elemenata**, **Materijali** i **Reset**. Dok projekat nije popunjen, na traci je samo **Kreiraj projekat**.
-3. Desni dok **Projekat** deli visinu sa Tasks karticom. U njemu su kartice **Projekat** i **Konfigurator**. Vidljiv je samo kad projekat postoji.
+3. Desni dok **Projekat** deli visinu sa Tasks karticom. Vidljiv je samo kad projekat postoji.
 4. **Element** pravi ploču: dužina, širina, materijal i kant K1–K4. Oznake idu redom E1, E2, …
-5. **Konfigurator** menja postojeće elemente. Sklop je glavna stavka, a njegovi elementi su akordeon unutar nje.
+5. Desni klik na element nudi **Izmeni element**, a na korpus **Izmeni korpus**. Otvara se isti prozor kao pri kreiranju, popunjen trenutnim vrednostima. Ploča koja pripada korpusu nudi obe stavke.
 6. **Kreiraj sklop** je u kontekstnom meniju (stablo i 3D prikaz) i u meniju workbencha. Treba izabrati bar dva elementa koja se dodiruju. Predloženo ime je S1, S2, … i može da se izmeni. Pomeranje sklopa pomera sve elemente. Gabaritne mere su **Width**, **Depth** i **Height**: dužina i širina ploča duž te ose rastu srazmerno, debljina ostaje.
 7. **Lista elemenata** je modalni prozor sa tabelom. Kant se piše kao `22/1`, a ako se šifra kanta razlikuje od materijala elementa, šifra je u redu ispod. Širina trake je debljina ploče plus 4 mm.
 8. **Materijali** prikazuje lokalni katalog i može da ga osveži sa API-ja. Sličice su u `data/thumbs`.

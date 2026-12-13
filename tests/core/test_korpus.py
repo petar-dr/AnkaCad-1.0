@@ -4,7 +4,32 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__)))))
 
-from ankacad.core.korpus import delovi, dzep_falca, parovi_falca, sledeca_oznaka, tip_iz_polozaja, uloga_iz_natpisa
+from ankacad.core.korpus import (
+    delovi,
+    dozvoljen_materijal_ledja,
+    dzep_falca,
+    horizontale,
+    izmeri_razmake,
+    jednaki_razmaci,
+    komadi_po_poljima,
+    parovi_falca,
+    polja_izmedju,
+    proveri_polja,
+    prosiri_kolicine,
+    razmaci_po_plocama,
+    segmenti_u_poljima,
+    podrazumevana_automatika,
+    preracunaj_razmake,
+    raspodeli_razmake,
+    sledeca_oznaka,
+    tip_iz_polozaja,
+    uklopi_razmake,
+    vlasnici_polja,
+    vlasnici_razmaka,
+    uloga_iz_natpisa,
+    unutrasnjost,
+    vertikale,
+)
 from ankacad.core.panel import PanelSpec, velicine
 
 
@@ -89,6 +114,17 @@ class KorpusTest(unittest.TestCase):
         self.assertAlmostEqual(po_imenu["Donja ploča"].x, 18)
         self.assertAlmostEqual(po_imenu["Desna stranica"].x, 775)
         self.assertAlmostEqual(po_imenu["Gornja ploča"].z, 704)
+
+    def test_materijal_ledja(self):
+        hdf = {"panel_type": "HDF"}
+        univer = {"panel_type": " Univer "}
+        self.assertFalse(dozvoljen_materijal_ledja("uvucena", hdf))
+        self.assertTrue(dozvoljen_materijal_ledja("uvucena", univer))
+        self.assertTrue(dozvoljen_materijal_ledja("ufalcovana", hdf))
+        self.assertFalse(dozvoljen_materijal_ledja("ufalcovana", univer))
+        self.assertTrue(dozvoljen_materijal_ledja("preklopna", hdf))
+        self.assertTrue(dozvoljen_materijal_ledja("preklopna", univer))
+        self.assertTrue(dozvoljen_materijal_ledja("uvucena", {}))
 
     def test_uloga_i_tip(self):
         self.assertEqual(uloga_iz_natpisa("Donja ploča 2"), "Donja ploča")
@@ -176,6 +212,254 @@ class KorpusTest(unittest.TestCase):
         self.assertLessEqual(max(k[3] for k in kutije), sirina + 0.01)
         self.assertLessEqual(max(k[4] for k in kutije), dubina + 0.01)
         self.assertLessEqual(max(k[5] for k in kutije), visina + 0.01)
+
+    def test_vertikala_u_sredini(self):
+        ploce = delovi("gornji", "uvucena", 800, 320, 720, 18, 3)
+        vert = vertikale("gornji", "uvucena", 800, 320, 720, 18, 18, 18, 18, 3, 18, 1)
+        self.assertEqual(len(vert), 1)
+        v = vert[0]
+        self.assertEqual(v.naziv, "Vertikala 1")
+        self.assertEqual((v.osa_duzine, v.osa_sirine), ("z", "y"))
+        self.assertAlmostEqual(v.duzina, 684)
+        self.assertAlmostEqual(v.sirina, 317)
+        self.assertAlmostEqual(v.x, 18 + (764 - 18) / 2)
+        self.assertAlmostEqual(v.y, 0)
+        self.assertAlmostEqual(v.z, 18)
+        self._bez_prolaza(ploce + vert)
+
+    def test_vlasnici_razmaka_ne_mesaju_ploce(self):
+        self.assertEqual(vlasnici_razmaka([1]), [0, 0])
+        self.assertEqual(vlasnici_razmaka([1, 1]), [0, 1, 1])
+        self.assertEqual(vlasnici_razmaka([2, 1]), [0, 0, 1, 1])
+        self.assertEqual(vlasnici_polja([2, 1]), [0, 0, 0, 1, 1])
+        self.assertEqual(razmaci_po_plocama([10, 20, 30, 40, 50], [2, 1]), [[10, 20, 30], [40, 50]])
+        self.assertEqual(razmaci_po_plocama([1, 2, 3], [2, 1]), [None, None])
+        vlasnici = vlasnici_razmaka([1, 1])
+        automatski = [vlasnik == 0 for vlasnik in vlasnici]
+        novi = raspodeli_razmake([100, 40, 80], automatski, 300, None)
+        self.assertEqual(novi[1], 40)
+        self.assertEqual(novi[2], 80)
+        self.assertEqual(novi[0], 180)
+
+    def test_dve_iste_vertikale(self):
+        vert = vertikale(
+            "donji",
+            "preklopna",
+            800,
+            560,
+            720,
+            18,
+            18,
+            18,
+            18,
+            3,
+            18,
+            2,
+            nazivi=prosiri_kolicine(["Vertikala 1"], [2]),
+        )
+        self.assertEqual([deo.naziv for deo in vert], ["Vertikala 1", "Vertikala 1"])
+        self.assertLess(vert[0].x, vert[1].x)
+        razmak = (764 - 36) / 3
+        self.assertAlmostEqual(vert[0].x, 18 + razmak)
+        self.assertAlmostEqual(vert[1].x, 18 + 2 * razmak + 18)
+
+    def test_dve_vertikale_i_uvlacenje(self):
+        vert = vertikale(
+            "donji",
+            "preklopna",
+            800,
+            560,
+            720,
+            18,
+            18,
+            18,
+            18,
+            3,
+            18,
+            2,
+            prednje=20,
+            zadnje=10,
+            nazivi=["Sredina", "Kraj"],
+        )
+        self.assertEqual([deo.naziv for deo in vert], ["Sredina", "Kraj"])
+        razmak = (764 - 36) / 3
+        self.assertAlmostEqual(vert[0].x, 18 + razmak)
+        self.assertAlmostEqual(vert[1].x, 18 + 2 * razmak + 18)
+        self.assertAlmostEqual(vert[0].y, 20)
+        self.assertAlmostEqual(vert[0].sirina, 557 - 20 - 10)
+        self.assertAlmostEqual(vert[0].z, 18)
+        self.assertAlmostEqual(vert[0].duzina, 684)
+        ploce = delovi("donji", "preklopna", 800, 560, 720, 18, 3)
+        self._bez_prolaza(ploce + vert)
+
+    def test_vertikala_do_ufalcovanih_ledja(self):
+        vert = vertikale("gornji", "ufalcovana", 800, 320, 720, 18, 18, 18, 18, 3, 18, 1)
+        self.assertAlmostEqual(vert[0].y + vert[0].sirina, 302)
+
+    def test_razmaci_od_stranica_i_izmedju(self):
+        razmaci = [100, 200, 428]
+        vert = vertikale(
+            "donji",
+            "preklopna",
+            800,
+            560,
+            720,
+            18,
+            18,
+            18,
+            18,
+            3,
+            18,
+            2,
+            razmaci=razmaci,
+        )
+        self.assertAlmostEqual(vert[0].x, 118)
+        self.assertAlmostEqual(vert[1].x, 336)
+        self.assertAlmostEqual(800 - 18 - (vert[1].x + 18), 428)
+        ploce = delovi("donji", "preklopna", 800, 560, 720, 18, 3)
+        self._bez_prolaza(ploce + vert)
+
+    def test_jedna_strana_preracunava_ostatak(self):
+        slobodno = 746
+        self.assertEqual(sum(jednaki_razmaci(slobodno, 2)), slobodno)
+        self.assertEqual(preracunaj_razmake([373, 373], 0, 200, slobodno), [200, 546])
+        self.assertEqual(preracunaj_razmake([373, 373], 1, 100, slobodno), [646, 100])
+        tri = jednaki_razmaci(728, 3)
+        self.assertEqual(sum(tri), 728)
+        self.assertLessEqual(max(tri) - min(tri), 1)
+        novi = preracunaj_razmake(tri, 0, 100, 728)
+        self.assertEqual(novi[0], 100)
+        self.assertEqual(novi[1], novi[2])
+        self.assertEqual(sum(novi), 728)
+        self.assertEqual(uklopi_razmake([100, 200, 428], 758), [104, 208, 446])
+        self.assertEqual(sum(uklopi_razmake([100, 200, 428], 758)), 758)
+        self.assertEqual(izmeri_razmake(18, [118, 336], [18, 18], 782), [100, 200, 428])
+
+    def test_kvacica_bira_sta_se_racuna(self):
+        self.assertEqual(raspodeli_razmake([0, 0], [True, True], 746), [373, 373])
+        self.assertEqual(raspodeli_razmake([200, 0], [False, True], 746), [200, 546])
+        self.assertEqual(raspodeli_razmake([100, 0, 150], [False, True, False], 728), [100, 478, 150])
+        self.assertEqual(raspodeli_razmake([900, 10], [False, True], 746, indeks=0), [746, 0])
+        self.assertEqual(raspodeli_razmake([100, 200], [False, False], 746), [100, 646])
+        self.assertEqual(podrazumevana_automatika([373, 373]), [True, True])
+        self.assertEqual(podrazumevana_automatika([100, 200, 428]), [False, False, True])
+
+    def test_razmaci_odbijaju_visak(self):
+        with self.assertRaises(ValueError):
+            vertikale(
+                "gornji",
+                "uvucena",
+                800,
+                320,
+                720,
+                18,
+                18,
+                18,
+                18,
+                3,
+                18,
+                1,
+                razmaci=[100, 100],
+            )
+
+    def test_horizontala_i_polje(self):
+        hor = horizontale("gornji", "uvucena", 800, 320, 720, 18, 18, 18, 18, 3, 18, 1)
+        self.assertEqual((hor[0].osa_duzine, hor[0].osa_sirine), ("x", "y"))
+        self.assertAlmostEqual(hor[0].z, 18 + (684 - 18) / 2)
+        self.assertAlmostEqual(hor[0].duzina, 764)
+        self.assertAlmostEqual(hor[0].sirina, 317)
+        vert = vertikale("gornji", "uvucena", 800, 320, 720, 18, 18, 18, 18, 3, 18, 1)
+        x0, x1, z0, z1 = unutrasnjost("gornji", "uvucena", 800, 320, 720, 18, 18, 18, 18, 3)
+        kolone = polja_izmedju(x0, [(deo.x, deo.debljina) for deo in vert], x1)
+        self.assertEqual(len(kolone), 2)
+        u_levom = horizontale(
+            "gornji", "uvucena", 800, 320, 720, 18, 18, 18, 18, 3, 18, 1, opsezi=[kolone[0]]
+        )
+        self.assertAlmostEqual(u_levom[0].x, kolone[0][0])
+        self.assertAlmostEqual(u_levom[0].duzina, kolone[0][1] - kolone[0][0])
+        redovi = polja_izmedju(z0, [(deo.z, deo.debljina) for deo in hor], z1)
+        u_donjem = vertikale(
+            "gornji", "uvucena", 800, 320, 720, 18, 18, 18, 18, 3, 18, 1, opsezi=[redovi[0]]
+        )
+        self.assertAlmostEqual(u_donjem[0].z, redovi[0][0])
+        self.assertAlmostEqual(u_donjem[0].duzina, redovi[0][1] - redovi[0][0])
+        ploce = delovi("gornji", "uvucena", 800, 320, 720, 18, 3)
+        self._bez_prolaza(ploce + vert + u_levom)
+        self._bez_prolaza(ploce + hor + u_donjem)
+        with self.assertRaises(ValueError):
+            proveri_polja([0, 0], 2)
+        self.assertEqual(proveri_polja([1, 0], 2), [[1], [0]])
+        self.assertEqual(proveri_polja([[0, 1], [2]], 3), [[0, 1], [2]])
+        oba = segmenti_u_poljima(hor, [kolone], "x")
+        self.assertEqual(len(oba), 2)
+        self.assertAlmostEqual(oba[0].z, hor[0].z)
+        self.assertAlmostEqual(oba[1].z, hor[0].z)
+        self.assertAlmostEqual(oba[0].x, kolone[0][0])
+        self.assertAlmostEqual(oba[1].x, kolone[1][0])
+        self._bez_prolaza(ploce + vert + oba)
+
+    def test_horizontala_u_svom_polju(self):
+        args = ("gornji", "uvucena", 800, 320, 720, 18, 18, 18, 18, 3)
+        vert = vertikale(*args, 18, 1)
+        x0, x1, z0, z1 = unutrasnjost(*args)
+        kolone = polja_izmedju(x0, [(vert[0].x, vert[0].debljina)], x1)
+        uzorak = horizontale(*args, 18, 1)[0]
+        otvor = z1 - z0
+        slobodno_dve = otvor - 36
+        slobodno_jedna = otvor - 18
+        komadi = komadi_po_poljima(
+            uzorak,
+            ["Horizontala 1", "Horizontala 2"],
+            [2, 1],
+            [[0], [1]],
+            kolone,
+            z0,
+            z1,
+            "z",
+            [[100, 200, slobodno_dve - 300], [slobodno_jedna / 2, slobodno_jedna / 2]],
+        )
+        levo = [deo for deo in komadi if deo.naziv == "Horizontala 1"]
+        desno = [deo for deo in komadi if deo.naziv == "Horizontala 2"]
+        self.assertEqual(len(levo), 2)
+        self.assertEqual(len(desno), 1)
+        self.assertAlmostEqual(levo[0].x, kolone[0][0])
+        self.assertAlmostEqual(levo[1].x, kolone[0][0])
+        self.assertAlmostEqual(desno[0].x, kolone[1][0])
+        self.assertAlmostEqual(levo[0].z, z0 + 100)
+        self.assertAlmostEqual(levo[1].z, z0 + 100 + 18 + 200)
+        self.assertAlmostEqual(desno[0].z, z0 + (otvor - 18) / 2)
+        razmak_tri = (otvor - 54) / 4
+        treci = z0 + 3 * razmak_tri + 36
+        self.assertGreater(abs(desno[0].z - treci), 1)
+        ploce = delovi("gornji", "uvucena", 800, 320, 720, 18, 3)
+        self._bez_prolaza(ploce + vert + komadi)
+        redovi = polja_izmedju(z0, [(levo[0].z, 18), (levo[1].z, 18)], z1)
+        uspravne = komadi_po_poljima(
+            vert[0],
+            ["Vertikala 2"],
+            [1],
+            [[1]],
+            redovi,
+            x0,
+            x1,
+            "x",
+        )
+        self.assertEqual(len(uspravne), 1)
+        self.assertAlmostEqual(uspravne[0].x, x0 + (x1 - x0 - 18) / 2)
+        self.assertAlmostEqual(uspravne[0].z, redovi[1][0])
+
+    def test_vertikala_odbija_tesko_mesto(self):
+        self.assertEqual(vertikale("gornji", "uvucena", 800, 320, 720, 18, 18, 18, 18, 3, 18, 0), [])
+        with self.assertRaises(ValueError):
+            vertikale("gornji", "uvucena", 800, 320, 720, 18, 18, 18, 18, 3, 18, 1, prednje=400)
+        with self.assertRaises(ValueError):
+            vertikale("gornji", "uvucena", 800, 320, 720, 18, 18, 18, 18, 3, 18, 50)
+
+    def _bez_prolaza(self, ploce):
+        kutije = [_kutija(deo) for deo in ploce]
+        for i in range(len(kutije)):
+            for j in range(i + 1, len(kutije)):
+                self.assertLessEqual(_preklop(kutije[i], kutije[j]), 0.01)
 
     def test_odbija_tijesan_gabarit(self):
         with self.assertRaises(ValueError):

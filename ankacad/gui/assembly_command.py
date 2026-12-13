@@ -70,12 +70,6 @@ class SklopKomanda:
             QtWidgets.QMessageBox.warning(prozor, NATPIS, str(greska))
             return
         doc.commitTransaction()
-        try:
-            from ankacad.gui.konfigurator_dock import zakazi_osvezi
-
-            zakazi_osvezi()
-        except Exception:
-            pass
 
 
 FreeCADGui.addCommand(COMMAND, SklopKomanda())

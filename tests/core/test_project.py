@@ -6,6 +6,7 @@ import unittest
 
 from ankacad.core.project import (
     ime_dokumenta,
+    je_hdf,
     obavezno_popunjeno,
     rastavi_dodatni,
     rastavi_natpis,
@@ -22,6 +23,12 @@ class ProjectTest(unittest.TestCase):
         self.assertEqual(ime_dokumenta("Kuhinja", "P-01"), "Kuhinja_P-01")
         self.assertEqual(ime_dokumenta("Kuhinja", "  "), "Kuhinja")
         self.assertEqual(ime_dokumenta("  ", "Hodnik"), "Projekat_Hodnik")
+
+    def test_hdf_nije_za_korpus_i_front(self):
+        self.assertTrue(je_hdf({"panel_type": " HDF "}))
+        self.assertFalse(je_hdf({"panel_type": "Univer"}))
+        self.assertFalse(je_hdf({}))
+        self.assertFalse(je_hdf(None))
 
     def test_obavezno_popunjeno(self):
         self.assertFalse(obavezno_popunjeno(None))
