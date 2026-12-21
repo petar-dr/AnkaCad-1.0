@@ -1140,6 +1140,22 @@ def _falc_deo(body):
     ]
 
 
+def _prikazi(obj):
+    """Part Design sakrije prethodni vrh. Posle skidanja falca kutija mora ponovo da se vidi."""
+    try:
+        prikaz = obj.ViewObject
+    except Exception:
+        return
+    if prikaz is None:
+        return
+    try:
+        if bool(prikaz.Visibility):
+            return
+        prikaz.Visibility = True
+    except Exception:
+        pass
+
+
 def _ukloni_falc(body):
     imena = []
     for dete in _falc_deo(body):
@@ -1155,10 +1171,12 @@ def _ukloni_falc(body):
             body.Tip = oblik
         except Exception:
             pass
+        _prikazi(oblik)
     dokument = body.Document
     for _red, ime in sorted(imena):
         if dokument.getObject(ime) is not None:
             dokument.removeObject(ime)
+    _prikazi(body)
 
 
 def _okret_skice(oznaka):
@@ -1185,6 +1203,10 @@ def postavi_falc(body, deo, falc):
     _ukloni_falc(body)
     podaci = normalizuj_falc(falc) if falc else None
     if podaci is None or not podaci["strane"].get(deo.naziv):
+        oblik = _oblik(body)
+        if oblik is not None:
+            _prikazi(oblik)
+        _prikazi(body)
         return
     dzep = dzep_falca(deo, podaci["pozicija"], podaci["sirina"], podaci["dubina"])
     if dzep is None:
@@ -1206,3 +1228,9 @@ def postavi_falc(body, deo, falc):
     pocket.Length = float(dzep.dubina)
     pocket.Reversed = False
     pocket.Type = "Length"
+    try:
+        body.Tip = pocket
+    except Exception:
+        pass
+    _prikazi(pocket)
+    _prikazi(body)

@@ -123,9 +123,9 @@ def argumenti_falca(falc):
 
 
 def parovi_falca(falc):
-    """Leđa smeju da uđu u čekirane strane. To je falc, ne slučajan prolaz."""
-    falc = normalizuj_falc(falc)
-    return [frozenset(("Leđa", ime)) for ime, ukljucena in falc["strane"].items() if ukljucena]
+    """Leđa smeju da uđu u falc čekirane strane i da pređu preko nečekirane."""
+    normalizuj_falc(falc)
+    return [frozenset(("Leđa", ime)) for ime in STRANE]
 
 
 def delovi(
@@ -149,7 +149,7 @@ def delovi(
 
     Uvučena leđa stoje između ostalih ploča. Preklopna leđa zatvaraju zadnju stranu.
     Ufalcovana leđa stoje u falcu: čekirana strana ostaje pune dubine i leđa ulaze u nju,
-    a nečekirana se skraćuje otpozadi za poziciju falca. Sve ploče ostaju unutar gabarita.
+    a nečekirana se skraćuje otpozadi do početka falca. Sve ploče ostaju unutar gabarita.
     """
     vrsta = str(vrsta or "").strip()
     ledja = str(ledja or "").strip()
@@ -201,7 +201,9 @@ def delovi(
                 raise ValueError("Korpus ne staje u zadate mere. Smanji dubinu falca.")
             if pozicija_falca + sirina_falca > dubina:
                 raise ValueError("Korpus ne staje u zadate mere. Povećaj dubinu.")
-    elif ledja == "preklopna" and dubina <= debljina_ledja:
+        if not all(strane.values()) and pozicija_falca + sirina_falca >= dubina:
+            raise ValueError("Korpus ne staje u zadate mere. Povećaj dubinu.")
+    elif ledja in ("preklopna", "uvucena") and dubina <= debljina_ledja:
         raise ValueError("Korpus ne staje u zadate mere. Povećaj dubinu.")
 
     def dubina_strane(ime):
@@ -211,7 +213,7 @@ def delovi(
             return dubina - debljina_ledja
         if strane[ime]:
             return dubina
-        return dubina - pozicija_falca
+        return dubina - pozicija_falca - sirina_falca
 
     unutrasnja = sirina - leva - desna
     if vrsta == "gornji":
@@ -247,10 +249,10 @@ def delovi(
             _ploce("Leđa", visina, sirina, debljina_ledja, "z", "x", 0, dubina - debljina_ledja, 0)
         )
     else:
-        x0 = (leva - dubina_falca) if strane["Leva stranica"] else leva
-        x1 = (sirina - desna + dubina_falca) if strane["Desna stranica"] else (sirina - desna)
-        z0 = (donja - dubina_falca) if strane["Donja ploča"] else donja
-        z1 = (visina - gornja + dubina_falca) if strane["Gornja ploča"] else (visina - gornja)
+        x0 = (leva - dubina_falca) if strane["Leva stranica"] else 0
+        x1 = (sirina - desna + dubina_falca) if strane["Desna stranica"] else sirina
+        z0 = (donja - dubina_falca) if strane["Donja ploča"] else 0
+        z1 = (visina - gornja + dubina_falca) if strane["Gornja ploča"] else visina
         ploce.append(
             _ploce(
                 "Leđa",

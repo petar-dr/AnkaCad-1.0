@@ -78,8 +78,42 @@ def rastavi_natpis(natpis):
     return delovi[0], " ".join(delovi[1:]).strip(), debljina
 
 
+def dodatni_natpisi(podaci):
+    """Natpisi dodatnih materijala, redom kako su upisani."""
+    red = []
+    for zapis in (podaci or {}).get("extra_materials") or []:
+        _uloga, natpis = rastavi_dodatni(zapis)
+        natpis = str(natpis or "").strip()
+        if natpis:
+            red.append(natpis)
+    return red
+
+
+def slot_dodatnog(natpis):
+    """Slot dodatnog materijala prati natpis, ne mesto u listi."""
+    natpis = str(natpis or "").strip()
+    if not natpis:
+        return ""
+    return f"dodatni:{natpis}"
+
+
+def osvezi_slot(slot, projekat):
+    """Stari slot dodatni:0 prelazi na natpis tog materijala."""
+    slot = str(slot or "").strip()
+    if not slot.startswith("dodatni:"):
+        return slot
+    ostatak = slot[8:]
+    if not ostatak.isdigit():
+        return slot
+    stavke = dodatni_natpisi(projekat)
+    indeks = int(ostatak)
+    if 0 <= indeks < len(stavke):
+        return slot_dodatnog(stavke[indeks])
+    return slot
+
+
 def slotovi(podaci):
-    """Redosled stavki projekta: korpus, front, leđa, pa dodatni po indeksu."""
+    """Redosled stavki projekta: korpus, front, leđa, pa dodatni po natpisu."""
     podaci = podaci or {}
     red = []
     korpus = str(podaci.get("carcass_material") or "").strip()
@@ -91,11 +125,13 @@ def slotovi(podaci):
         red.append(("front", front))
     if ledja:
         red.append(("ledja", ledja))
-    for indeks, zapis in enumerate(podaci.get("extra_materials") or []):
-        _uloga, natpis = rastavi_dodatni(zapis)
-        natpis = str(natpis or "").strip()
-        if natpis:
-            red.append((f"dodatni:{indeks}", natpis))
+    vidjeni = set()
+    for natpis in dodatni_natpisi(podaci):
+        slot = slot_dodatnog(natpis)
+        if not slot or slot in vidjeni:
+            continue
+        vidjeni.add(slot)
+        red.append((slot, natpis))
     return red
 
 
@@ -116,12 +152,27 @@ def zamene(stari, novi):
     posle = dict(slotovi(novi))
     rezultat = []
     for slot, stari_natpis in slotovi(stari):
+        if slot.startswith("dodatni:"):
+            continue
         if slot not in posle:
             continue
         novi_natpis = posle[slot]
         if stari_natpis and novi_natpis and stari_natpis != novi_natpis and (slot, stari_natpis, novi_natpis) not in rezultat:
             if pre.get(slot) == stari_natpis:
                 rezultat.append((slot, stari_natpis, novi_natpis))
+    stari_dodatni = dodatni_natpisi(stari)
+    novi_dodatni = dodatni_natpisi(novi)
+    ostali = set(novi_dodatni)
+    stari_skup = set(stari_dodatni)
+    for indeks, stari_natpis in enumerate(stari_dodatni):
+        if stari_natpis in ostali or indeks >= len(novi_dodatni):
+            continue
+        novi_natpis = novi_dodatni[indeks]
+        if not novi_natpis or novi_natpis in stari_skup:
+            continue
+        stavka = (slot_dodatnog(stari_natpis), stari_natpis, novi_natpis)
+        if stavka not in rezultat:
+            rezultat.append(stavka)
     return rezultat
 
 

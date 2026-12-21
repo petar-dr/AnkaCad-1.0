@@ -69,6 +69,14 @@ class KorpusTest(unittest.TestCase):
             for j in range(i + 1, len(kutije)):
                 self.assertLessEqual(_preklop(kutije[i], kutije[j]), 0.01)
 
+    def test_uvucena_ledja_ne_izlaze_iz_dubine(self):
+        with self.assertRaises(ValueError):
+            delovi("gornji", "uvucena", 800, 2, 720, 18, 3)
+        ploce = delovi("gornji", "uvucena", 800, 4, 720, 18, 3)
+        ledja = {deo.naziv: deo for deo in ploce}["Leđa"]
+        self.assertGreaterEqual(ledja.y, 0)
+        self.assertLessEqual(ledja.y + ledja.debljina, 4)
+
     def test_gornji_uvucena(self):
         ploce = delovi("gornji", "uvucena", 800, 320, 720, 18, 3)
         self._u_gabaritu(ploce, 800, 320, 720)
@@ -165,14 +173,15 @@ class KorpusTest(unittest.TestCase):
             falc={"Leva stranica": False},
         )
         po_imenu = {deo.naziv: deo for deo in ploce}
-        self.assertEqual(po_imenu["Leva stranica"].sirina, 545)
+        self.assertEqual(po_imenu["Leva stranica"].sirina, 541)
         self.assertEqual(po_imenu["Desna stranica"].sirina, 560)
         self.assertEqual(po_imenu["Donja ploča"].sirina, 560)
         ledja = po_imenu["Leđa"]
-        self.assertAlmostEqual(ledja.x, 18)
+        self.assertAlmostEqual(ledja.x, 0)
         self.assertAlmostEqual(ledja.y, 542)
         self.assertAlmostEqual(_kutija(ledja)[3], 790)
-        self.assertLessEqual(_preklop(_kutija(ledja), _kutija(po_imenu["Leva stranica"])), 0.01)
+        self.assertLessEqual(_kutija(po_imenu["Leva stranica"])[0], ledja.x)
+        self.assertGreaterEqual(_kutija(ledja)[3], _kutija(po_imenu["Leva stranica"])[3])
         self.assertGreater(_preklop(_kutija(ledja), _kutija(po_imenu["Desna stranica"])), 1)
         self.assertGreater(_preklop(_kutija(ledja), _kutija(po_imenu["Donja ploča"])), 1)
         self._falc_ostaje_u_gabaritu(ploce, 800, 560, 720)
@@ -201,7 +210,7 @@ class KorpusTest(unittest.TestCase):
             delovi("gornji", "ufalcovana", 800, 320, 720, 18, 3, dubina_falca=18)
         with self.assertRaises(ValueError):
             delovi("donji", "ufalcovana", 800, 20, 720, 18, 3, pozicija_falca=18)
-        self.assertEqual(len(parovi_falca({"strane": {"Leva stranica": False}})), 3)
+        self.assertEqual(len(parovi_falca({"strane": {"Leva stranica": False}})), 4)
 
     def _falc_ostaje_u_gabaritu(self, ploce, sirina, dubina, visina):
         kutije = [_kutija(deo) for deo in ploce]

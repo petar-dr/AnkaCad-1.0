@@ -5,12 +5,14 @@ class AnkaCad1Workbench(Workbench):
     def Initialize(self):
         import ankacad.gui.assembly_command as sklop
         import ankacad.gui.cutlist_command as krojna
-        import ankacad.gui.kant_command as kant
+        import ankacad.gui.kant_command as _kant
         import ankacad.gui.korpus_command as korpus
-        import ankacad.gui.materials_command as materijali
+        import ankacad.gui.materials_command as _materijali
         import ankacad.gui.panel_command as panel
         import ankacad.gui.project_command as projekat
         import ankacad.gui.reset_command as reset
+        import ankacad.gui.settings_command as podesavanja
+        import ankacad.gui.vrata_command as vrata
         import ankacad.gui.toolbar as traka
 
         self.appendToolbar(traka.TOOLBAR, [projekat.COMMAND])
@@ -20,10 +22,10 @@ class AnkaCad1Workbench(Workbench):
                 projekat.COMMAND,
                 panel.COMMAND,
                 korpus.COMMAND,
-                kant.COMMAND_KANT,
+                vrata.COMMAND,
                 sklop.COMMAND,
                 krojna.COMMAND,
-                materijali.COMMAND,
+                podesavanja.COMMAND,
                 reset.COMMAND,
             ],
         )
@@ -45,8 +47,10 @@ class AnkaCad1Workbench(Workbench):
         traka.zakazi_natpis()
         projekat_panel.zakazi()
         import ankacad.gui.isolate_command as izolacija
+        import ankacad.gui.settings_dialog as podesavanja_dijalog
 
         izolacija.registruj()
+        podesavanja_dijalog.skloni_dok()
 
     def ContextMenu(self, recipient):
         return

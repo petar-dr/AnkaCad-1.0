@@ -230,11 +230,16 @@ class LoginDijalog(QtWidgets.QDialog):
 
 
 class MaterijaliDijalog(QtWidgets.QDialog):
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, ugradjen=False):
         super().__init__(parent)
         self.setWindowTitle("Materijali")
-        samo_zatvori(self)
-        self.resize(1200, 540)
+        self._ugradjen = ugradjen
+        if ugradjen:
+            self.setWindowFlags(QtCore.Qt.Widget)
+            self.setMinimumWidth(0)
+        else:
+            samo_zatvori(self)
+            self.resize(1200, 540)
 
         layout = QtWidgets.QVBoxLayout(self)
 
@@ -306,6 +311,7 @@ class MaterijaliDijalog(QtWidgets.QDialog):
 
         zatvori = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Close)
         zatvori.rejected.connect(self.reject)
+        zatvori.setVisible(not ugradjen)
         layout.addWidget(zatvori)
 
         self._zapis = {"azurirano": None, "materijali": []}

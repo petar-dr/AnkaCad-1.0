@@ -881,13 +881,16 @@ def osvezi_kant():
 
 
 _izgled = False
-_odlozen_izgled = False
+_odlozen_izgled = 0
 
 
 def odlozi_izgled(ukljucen):
     """Dok je uključeno, izmene ne crtaju teksturu i kant. Pozivalac crta jednom na kraju."""
     global _odlozen_izgled
-    _odlozen_izgled = bool(ukljucen)
+    if ukljucen:
+        _odlozen_izgled += 1
+    else:
+        _odlozen_izgled = max(0, _odlozen_izgled - 1)
 
 
 def primeni_izgled(body):

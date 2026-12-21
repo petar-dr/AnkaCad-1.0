@@ -1,4 +1,4 @@
-"""Desni klik: Izmeni element ili Izmeni korpus, isti prozor kao pri kreiranju."""
+"""Desni klik: Izmeni element, Izmeni vrata ili Izmeni korpus."""
 
 import FreeCADGui
 
@@ -250,9 +250,15 @@ def izmeni_korpus(sklop):
 
 
 def stavke():
+    from ankacad.objects.vrata import je_vrata
+
     telo, sklop = _izabrano()
     rezultat = []
-    if telo is not None:
+    if telo is not None and je_vrata(telo):
+        from ankacad.gui.vrata_command import izmeni_vrata
+
+        rezultat.append(("Izmeni vrata", lambda telo=telo: izmeni_vrata(telo)))
+    elif telo is not None:
         rezultat.append(("Izmeni element", lambda telo=telo: izmeni_element(telo)))
     if sklop is not None:
         rezultat.append(("Izmeni korpus", lambda sklop=sklop: izmeni_korpus(sklop)))

@@ -3,7 +3,7 @@ import FreeCADGui
 
 from ankacad.gui.panel_dialog import PanelDijalog
 from ankacad.objects.panel import napravi, primeni_izgled
-from ankacad.qt import QtWidgets
+from ankacad.qt import QtCore, QtWidgets
 
 COMMAND = "AnkaCad1_Element"
 NATPIS = "Element"

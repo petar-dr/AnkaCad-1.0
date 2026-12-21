@@ -130,7 +130,7 @@ def _materijal_natpisa(katalog, natpis):
 def vezi_slotove(body, projekat=None):
     """Element i kant trake pamte stavku projekta iz koje je materijal izabran."""
     from ankacad.core.kant import rastavi
-    from ankacad.core.project import natpis_materijala, slot_za, slotovi
+    from ankacad.core.project import natpis_materijala, osvezi_slot, slot_za, slotovi
     from ankacad.objects.panel import _mm, je_element, osiguraj_svojstva
 
     if not je_element(body):
@@ -140,6 +140,7 @@ def vezi_slotove(body, projekat=None):
         projekat = get_project_data(getattr(body, "Document", None))
     if not projekat:
         return
+
     natpis = natpis_materijala(
         {
             "decor_code": str(body.MaterialCode or ""),
@@ -147,22 +148,26 @@ def vezi_slotove(body, projekat=None):
             "thickness": _mm(body.Thickness),
         }
     )
-    slot = str(body.MaterialSlot or "") or slot_za(projekat, natpis)
-    if slot and not str(body.MaterialSlot or ""):
-        body.MaterialSlot = slot
+    slot = slot_za(projekat, natpis)
+    body.MaterialSlot = slot
     for kljuc in ("K1", "K2", "K3", "K4"):
-        if str(getattr(body, f"EdgeSlot{kljuc}", "") or ""):
-            continue
         sifra, traka = rastavi(getattr(body, f"Edge{kljuc}", ""))
         if not traka:
+            setattr(body, f"EdgeSlot{kljuc}", "")
             continue
         if sifra and sifra == str(body.MaterialCode or "") and slot:
             setattr(body, f"EdgeSlot{kljuc}", slot)
             continue
+        nadjen = ""
         for ime_slota, tekst in slotovi(projekat):
             if str(tekst).split()[:1] == [sifra]:
-                setattr(body, f"EdgeSlot{kljuc}", ime_slota)
+                nadjen = ime_slota
                 break
+        if not nadjen:
+            nadjen = osvezi_slot(getattr(body, f"EdgeSlot{kljuc}", ""), projekat)
+            if nadjen.startswith("dodatni:") and nadjen[8:].isdigit():
+                nadjen = ""
+        setattr(body, f"EdgeSlot{kljuc}", nadjen)
 
 
 def _primeni_materijal(obj, materijal):
@@ -188,7 +193,7 @@ def _primeni_materijal(obj, materijal):
 def uskladi_instance(doc, stari, novi):
     """Zamenjeni materijal projekta prelazi na elemente i kant trake te stavke."""
     from ankacad.core.kant import rastavi, zapis
-    from ankacad.core.project import zamene
+    from ankacad.core.project import slot_za, zamene
     from ankacad.objects.korpus import je_korpus, primeni as primeni_korpus, procitaj
     from ankacad.objects.panel import _mm, je_element, osiguraj_svojstva, primeni_izgled, uskladi_kutiju
 
@@ -212,6 +217,8 @@ def uskladi_instance(doc, stari, novi):
                 stara_sifra = str(obj.MaterialCode or "")
                 debljina = _primeni_materijal(obj, materijal)
                 uskladi_kutiju(obj)
+                novi_slot = slot_za(novi, novi_natpis) or slot
+                obj.MaterialSlot = novi_slot
                 for kljuc in ("K1", "K2", "K3", "K4"):
                     sifra, traka = rastavi(getattr(obj, f"Edge{kljuc}", ""))
                     if not traka:
@@ -219,7 +226,7 @@ def uskladi_instance(doc, stari, novi):
                     slot_ivice = str(getattr(obj, f"EdgeSlot{kljuc}", "") or "")
                     if not slot_ivice or slot_ivice == slot or not sifra or sifra == stara_sifra:
                         sifra = nova_sifra
-                        setattr(obj, f"EdgeSlot{kljuc}", slot)
+                        setattr(obj, f"EdgeSlot{kljuc}", novi_slot)
                     setattr(obj, f"Edge{kljuc}", zapis(sifra, debljina or _mm(obj.Thickness), traka))
                 dirnut = True
             for kljuc in ("K1", "K2", "K3", "K4"):
@@ -229,6 +236,7 @@ def uskladi_instance(doc, stari, novi):
                 if not traka or sifra == nova_sifra:
                     continue
                 setattr(obj, f"Edge{kljuc}", zapis(nova_sifra, _mm(obj.Thickness), traka))
+                setattr(obj, f"EdgeSlot{kljuc}", slot_za(novi, novi_natpis) or slot)
                 dirnut = True
         if not dirnut:
             continue

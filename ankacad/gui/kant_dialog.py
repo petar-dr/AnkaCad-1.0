@@ -2,7 +2,7 @@ import os
 
 from ankacad import DATA_DIR
 from ankacad.core.kant import fmt, sacuvaj, ucitaj
-from ankacad.qt import QtGui, QtWidgets, samo_zatvori
+from ankacad.qt import QtCore, QtGui, QtWidgets, samo_zatvori
 
 KANT_PATH = os.path.join(DATA_DIR, "kant.json")
 
@@ -27,11 +27,15 @@ def _qboja(rgb):
 
 
 class KantDijalog(QtWidgets.QDialog):
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, ugradjen=False):
         super().__init__(parent)
         self.setWindowTitle("Kantovanje")
-        samo_zatvori(self)
-        self.setMinimumWidth(420)
+        if ugradjen:
+            self.setWindowFlags(QtCore.Qt.Widget)
+            self.setMinimumWidth(0)
+        else:
+            samo_zatvori(self)
+            self.setMinimumWidth(420)
         katalog = ucitaj(KANT_PATH)
         self._podrazumevana = katalog.get("podrazumevana") or ""
         self._rgb = list(katalog.get("boja_rgb") or [0.77, 0.48, 0.17])
@@ -59,6 +63,7 @@ class KantDijalog(QtWidgets.QDialog):
         raspored.addLayout(forma)
 
         debljine = QtWidgets.QGroupBox("Debljine kant traka")
+        debljine.setFixedWidth(360)
         debljine_raspored = QtWidgets.QVBoxLayout(debljine)
         debljine_raspored.setContentsMargins(8, 12, 8, 8)
         self.lista = QtWidgets.QListWidget()
@@ -68,7 +73,8 @@ class KantDijalog(QtWidgets.QDialog):
         debljine_raspored.addWidget(self.lista)
         unos = QtWidgets.QHBoxLayout()
         self.nova = QtWidgets.QLineEdit()
-        self.nova.setPlaceholderText("Debljina, npr. 1 ili 0.5")
+        self.nova.setPlaceholderText("npr. 1 ili 0.5")
+        self.nova.setMinimumWidth(110)
         unos.addWidget(self.nova, 1)
         dodaj = QtWidgets.QPushButton("Dodaj")
         dodaj.clicked.connect(self._dodaj)
@@ -77,7 +83,11 @@ class KantDijalog(QtWidgets.QDialog):
         unos.addWidget(dodaj)
         unos.addWidget(ukloni)
         debljine_raspored.addLayout(unos)
-        raspored.addWidget(debljine)
+        red_debljina = QtWidgets.QHBoxLayout()
+        red_debljina.addWidget(debljine)
+        red_debljina.addStretch(1)
+        raspored.addLayout(red_debljina)
+        raspored.addStretch(1)
         self.nova.returnPressed.connect(self._dodaj)
 
         self.prikazi.toggled.connect(lambda ukljucen: ukljucen and self._primeni())

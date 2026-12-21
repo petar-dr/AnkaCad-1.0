@@ -12,19 +12,21 @@ _KREIRAJ = "CmdCreateProject"
 _OSTALI = (
     "AnkaCad1_Element",
     "AnkaCad1_Korpus",
-    "AnkaCad1_Kantovanje",
+    "AnkaCad1_Vrata",
     "AnkaCad1_KrojnaLista",
-    "AnkaCad1_Materijali",
+    "AnkaCad1_Podesavanja",
     "AnkaCad1_Reset",
 )
 _NATPISI = {
     _KREIRAJ: "Kreiraj projekat",
     "AnkaCad1_Element": "Element",
     "AnkaCad1_Korpus": "Korpus",
+    "AnkaCad1_Vrata": "Vrata",
     "AnkaCad1_Kantovanje": "Kantovanje",
     "AnkaCad1_Sklop": "Kreiraj sklop",
     "AnkaCad1_KrojnaLista": "Lista elemenata",
     "AnkaCad1_Materijali": "Materijali",
+    "AnkaCad1_Podesavanja": "Podešavanja",
     "AnkaCad1_Reset": "Reset",
 }
 _posmatrac = None

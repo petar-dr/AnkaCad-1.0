@@ -8,8 +8,10 @@ from ankacad.core.project import (
     ime_dokumenta,
     je_hdf,
     obavezno_popunjeno,
+    osvezi_slot,
     rastavi_dodatni,
     rastavi_natpis,
+    slot_dodatnog,
     slot_za,
     slotovi,
     spoji_dodatni,
@@ -54,11 +56,57 @@ class ProjectTest(unittest.TestCase):
             zamene(stari, novi),
             [
                 ("korpus", "U702  Kašmir  (18 mm)", "W980  Bela  (18 mm)"),
-                ("dodatni:0", "HDF  Beli  (3 mm)", "HDF  Sivi  (3 mm)"),
+                (slot_dodatnog("HDF  Beli  (3 mm)"), "HDF  Beli  (3 mm)", "HDF  Sivi  (3 mm)"),
             ],
         )
         self.assertEqual(slot_za(novi, "W980  Bela  (18 mm)"), "korpus")
         self.assertEqual(slot_za(novi, "Nema"), "")
+
+    def test_brisanje_dodatnog_ne_pomera_slot(self):
+        stari = {
+            "carcass_material": "A",
+            "front_material": "B",
+            "extra_materials": ["A  (18 mm)", "B  (18 mm)"],
+        }
+        novi = {
+            "carcass_material": "A",
+            "front_material": "B",
+            "extra_materials": ["B  (18 mm)"],
+        }
+        self.assertEqual(zamene(stari, novi), [])
+        self.assertEqual(slot_za(stari, "A  (18 mm)"), slot_dodatnog("A  (18 mm)"))
+        self.assertEqual(slot_za(novi, "B  (18 mm)"), slot_dodatnog("B  (18 mm)"))
+        self.assertEqual(osvezi_slot("dodatni:1", stari), slot_dodatnog("B  (18 mm)"))
+
+    def test_zamena_dodatnog_na_istom_mestu(self):
+        stari = {
+            "carcass_material": "Korpus",
+            "front_material": "Front",
+            "extra_materials": ["A  (18 mm)", "B  (18 mm)"],
+        }
+        novi = {
+            "carcass_material": "Korpus",
+            "front_material": "Front",
+            "extra_materials": ["C  (18 mm)", "B  (18 mm)"],
+        }
+        self.assertEqual(
+            zamene(stari, novi),
+            [(slot_dodatnog("A  (18 mm)"), "A  (18 mm)", "C  (18 mm)")],
+        )
+
+    def test_pomeranje_dodatnog_nije_zamena(self):
+        stari = {
+            "carcass_material": "Korpus",
+            "front_material": "Front",
+            "extra_materials": ["A  (18 mm)", "B  (18 mm)"],
+        }
+        novi = {
+            "carcass_material": "Korpus",
+            "front_material": "Front",
+            "extra_materials": ["B  (18 mm)", "A  (18 mm)"],
+        }
+        self.assertEqual(zamene(stari, novi), [])
+        self.assertEqual(slot_za(novi, "A  (18 mm)"), slot_dodatnog("A  (18 mm)"))
 
     def test_materijal_ledja_nije_obavezan(self):
         podaci = {"name": "Hodnik", "carcass_material": "Korpus", "front_material": "Front"}

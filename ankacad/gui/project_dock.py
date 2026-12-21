@@ -103,7 +103,11 @@ def _skini_overlay():
     for put in _OVERLAYI:
         try:
             grupa = FreeCAD.ParamGet(put)
-            imena = [deo for deo in (grupa.GetString("Widgets") or "").split(",") if deo and deo not in (_IME, "AnkaCadKonfigurator")]
+            imena = [
+                deo
+                for deo in (grupa.GetString("Widgets") or "").split(",")
+                if deo and deo not in (_IME, "AnkaCadKonfigurator")
+            ]
             tekst = ",".join(imena)
             if tekst != (grupa.GetString("Widgets") or ""):
                 grupa.SetString("Widgets", tekst)
