@@ -692,7 +692,7 @@ def _prekidac_prikaza(koren):
     return najbolji
 
 
-def _ubaci_kant(koren, omot):
+def _ubaci_kant(koren, omot, ime="AnkaCadKant"):
     """Trake ulaze u režim prikaza, pa Hide gasi i njih."""
     prekidac = _prekidac_prikaza(koren)
     grupe = []
@@ -714,7 +714,7 @@ def _ubaci_kant(koren, omot):
             except Exception:
                 continue
         try:
-            cvor.setName("AnkaCadKant")
+            cvor.setName(ime)
         except Exception:
             pass
         grupa.insertChild(cvor, 0)
@@ -868,6 +868,71 @@ def _postavi_kant(coin, koren, body):
         _skloni_cvor(koren, "AnkaCadKant")
 
 
+def _postavi_otvaranje(coin, koren, body):
+    """Dve linije na prednjoj strani vrata pokazuju smer otvaranja."""
+    _skloni_cvor(koren, "AnkaCadOtvaranje")
+    if str(getattr(body, "Key", "") or "") != "vrata":
+        return
+    smer = str(getattr(body, "DoorSwing", "") or "")
+    if smer not in ("leva", "desna"):
+        return
+    from ankacad import DATA_DIR
+    from ankacad.core.vrata import ucitaj_prikaz_otvaranja
+
+    if not ucitaj_prikaz_otvaranja(os.path.join(DATA_DIR, "vrata.json")):
+        return
+    try:
+        from ankacad.core.vrata import linije_otvaranja
+
+        spec = _spec_iz_objekta(body)
+        linije = linije_otvaranja(_mm(spec.width), _mm(spec.length), smer, -0.6)
+    except Exception:
+        return
+    try:
+        omot = coin.SoSeparator()
+        omot.setName("AnkaCadOtvaranje")
+        try:
+            svetlo = coin.SoLightModel()
+            svetlo.model.setValue(_coin_enum(getattr(coin.SoLightModel, "BASE_COLOR", 1), 1))
+            omot.addChild(svetlo)
+        except Exception:
+            pass
+        boja, _debljina = _linija_elementa(body)
+        omot.addChild(_materijal_cvora(coin, boja))
+        try:
+            stil = coin.SoDrawStyle()
+            stil.lineWidth.setValue(5.0)
+            omot.addChild(stil)
+        except Exception:
+            pass
+        for pocetak, kraj in linije:
+            deo = coin.SoSeparator()
+            koordinate = coin.SoCoordinate3()
+            koordinate.point.setNum(2)
+            koordinate.point.set1Value(0, *pocetak)
+            koordinate.point.set1Value(1, *kraj)
+            linija = coin.SoLineSet()
+            linija.numVertices.setValue(2)
+            deo.addChild(koordinate)
+            deo.addChild(linija)
+            omot.addChild(deo)
+        _ubaci_kant(koren, omot, "AnkaCadOtvaranje")
+    except Exception:
+        _skloni_cvor(koren, "AnkaCadOtvaranje")
+
+
+def osvezi_otvaranje():
+    """Ponovo crta linije smera otvaranja po sačuvanom prikazu."""
+    try:
+        dokumenti = list(FreeCAD.listDocuments().values())
+    except Exception:
+        return
+    for doc in dokumenti:
+        for obj in getattr(doc, "Objects", []) or []:
+            if je_element(obj) and str(getattr(obj, "Key", "") or "") == "vrata":
+                primeni_izgled(obj)
+
+
 def osvezi_kant():
     """Ponovo crta trake po sačuvanom prikazu i boji. Mere ploče ostaju iste."""
     try:
@@ -960,6 +1025,7 @@ def _primeni_izgled(body):
             _postavi_cvorove(coin, koren, putanja, osa_s, osa_t, sx, sy, sz, smer_s, smer_t)
             if objekat is body:
                 _postavi_kant(coin, koren, body)
+                _postavi_otvaranje(coin, koren, body)
         except Exception:
             pass
 
@@ -1015,7 +1081,7 @@ class _Uskladjivac:
             uskladi_kutiju(obj)
             primeni_izgled(obj)
             return
-        if prop in ("Color", "MaterialTexture", "MaterialId", "MaterialCode", "MaterialName", "TextureTurn", "EdgeK1", "EdgeK2", "EdgeK3", "EdgeK4"):
+        if prop in ("Color", "MaterialTexture", "MaterialId", "MaterialCode", "MaterialName", "TextureTurn", "EdgeK1", "EdgeK2", "EdgeK3", "EdgeK4", "DoorSwing"):
             primeni_izgled(obj)
 
     def slotFinishRestoreDocument(self, doc):

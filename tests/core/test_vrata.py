@@ -11,14 +11,22 @@ from ankacad.core.vrata import (
     sledeca_oznaka,
     spojeni_gabarit,
     spojeni_otvor,
+    centar_sarke_x,
+    linije_otvaranja,
+    podrazumevani_razmaci_sarki,
+    polozaji_sarki,
+    proveri_sarke,
+    razmaci_sarki,
+    sacuvaj_prikaz_otvaranja,
     staje_u_dubinu,
+    ucitaj_prikaz_otvaranja,
 )
 
 
 class VrataTest(unittest.TestCase):
     def test_oznaka(self):
-        self.assertEqual(sledeca_oznaka([]), "V1")
-        self.assertEqual(sledeca_oznaka(["V1", "K2", "V3"]), "V4")
+        self.assertEqual(sledeca_oznaka([]), "Vrata1")
+        self.assertEqual(sledeca_oznaka(["Vrata1", "K2", "Vrata3"]), "Vrata4")
 
     def test_materijal_frontova_prvi(self):
         katalog = [
@@ -33,6 +41,58 @@ class VrataTest(unittest.TestCase):
         }
         izbor = materijali_vrata(katalog, projekat)
         self.assertEqual([m["decor_code"] for m in izbor], ["F206", "U702", "HDF"])
+
+    def test_prikaz_otvaranja_se_pamti(self):
+        import tempfile
+
+        putanja = os.path.join(tempfile.mkdtemp(), "vrata.json")
+        self.assertTrue(ucitaj_prikaz_otvaranja(putanja))
+        sacuvaj_prikaz_otvaranja(putanja, False)
+        self.assertFalse(ucitaj_prikaz_otvaranja(putanja))
+        sacuvaj_prikaz_otvaranja(putanja, True)
+        self.assertTrue(ucitaj_prikaz_otvaranja(putanja))
+
+    def test_sarke_leve_i_desne(self):
+        self.assertAlmostEqual(centar_sarke_x(600, 35, 4, "leva"), 21.5)
+        self.assertAlmostEqual(centar_sarke_x(600, 35, 4, "desna"), 578.5)
+
+    def test_dve_sarke_na_100(self):
+        razmaci = podrazumevani_razmaci_sarki(720, 2)
+        self.assertEqual(razmaci, [100, 520, 100])
+        polozaji = proveri_sarke(600, 720, 18, 2, 35, 13, 4, razmaci)
+        self.assertEqual(polozaji, [100, 620])
+        self.assertEqual(razmaci_sarki(polozaji), [520])
+
+    def test_tri_sarke_jednak_razmak(self):
+        razmaci = podrazumevani_razmaci_sarki(720, 3)
+        self.assertEqual(razmaci, [100, 260, 260, 100])
+        polozaji = polozaji_sarki(720, 3, 100, 100)
+        self.assertEqual(polozaji, [100, 360, 620])
+        self.assertEqual(razmaci_sarki(polozaji), [260, 260])
+
+    def test_razmaci_ceo_broj(self):
+        razmaci = podrazumevani_razmaci_sarki(721, 3)
+        self.assertEqual(razmaci, [100, 261, 260, 100])
+        self.assertEqual(polozaji_sarki(721, 3, 100, 100), [100, 360, 621])
+        self.assertEqual(sum(razmaci), 721)
+
+    def test_jedna_sarka(self):
+        with self.assertRaises(ValueError):
+            polozaji_sarki(720, 1, 100, 100)
+
+    def test_preduboka_sarka(self):
+        with self.assertRaises(ValueError):
+            proveri_sarke(600, 720, 18, 2, 35, 18, 4, [100, 520, 100])
+
+    def test_linije_desnih_vrata(self):
+        linije = linije_otvaranja(600, 720, "desna")
+        self.assertEqual(linije[0], ((600, 0.0, 720), (0.0, 0.0, 360.0)))
+        self.assertEqual(linije[1], ((0.0, 0.0, 360.0), (600, 0.0, 0.0)))
+
+    def test_linije_levih_vrata(self):
+        linije = linije_otvaranja(600, 720, "leva")
+        self.assertEqual(linije[0], ((0.0, 0.0, 720), (600, 0.0, 360.0)))
+        self.assertEqual(linije[1], ((600, 0.0, 360.0), (0.0, 0.0, 0.0)))
 
     def test_jedan_korpus_razmak_2(self):
         mere = mere_vrata((0, 0, 0, 600, 560, 720), 2, 18)

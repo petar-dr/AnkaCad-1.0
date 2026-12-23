@@ -1,5 +1,7 @@
 """Vrata u gabaritu korpusa. Bez FreeCAD-a."""
 
+import json
+import os
 import re
 
 from ankacad.core.project import natpis_materijala, rastavi_dodatni
@@ -8,18 +10,25 @@ PODRAZUMEVANI_RAZMAK = 2
 PODRAZUMEVANI_ZAZOR_UPADAJUCA = 3
 TIP_PREKLOP = "preklop"
 TIP_UPADAJUCA = "upadajuca"
+SMER_LEVA = "leva"
+SMER_DESNA = "desna"
+PODRAZUMEVANI_BROJ_SARKI = 2
+PODRAZUMEVANI_PRECNIK_SARKE = 35
+PODRAZUMEVANA_DUBINA_SARKE = 13
+PODRAZUMEVANA_IVICA_SARKE = 4
+PODRAZUMEVANO_OD_IVICE_SARKE = 100
 TOLERANCIJA = 0.5
-_OZNAKA = re.compile(r"^V(\d+)$")
+_OZNAKA = re.compile(r"^Vrata(\d+)$")
 
 
 def sledeca_oznaka(imena):
-    """Sledeća slobodna oznaka vrata: V1, pa prvi broj veći od postojećih."""
+    """Sledeća slobodna oznaka vrata: Vrata1, pa prvi broj veći od postojećih."""
     najveci = 0
     for ime in imena or []:
         poklapanje = _OZNAKA.match(str(ime or "").strip())
         if poklapanje:
             najveci = max(najveci, int(poklapanje.group(1)))
-    return f"V{najveci + 1}"
+    return f"Vrata{najveci + 1}"
 
 
 def materijali_vrata(katalog, projekat):
@@ -197,3 +206,122 @@ def mere_vrata(gabarit, razmak, debljina, levo=0, desno=0, dole=0, gore=0, tip=T
         "dole": dole,
         "gore": gore,
     }
+
+
+def linije_otvaranja(sirina, visina, smer, y=0.0):
+    """Dve linije na prednjoj strani. Leva vrata idu ka sredini desne ivice, desna ka levoj."""
+    sirina = float(sirina)
+    visina = float(visina)
+    y = float(y)
+    sredina = visina / 2.0
+    if str(smer or SMER_LEVA) == SMER_DESNA:
+        return (
+            ((sirina, y, visina), (0.0, y, sredina)),
+            ((0.0, y, sredina), (sirina, y, 0.0)),
+        )
+    return (
+        ((0.0, y, visina), (sirina, y, sredina)),
+        ((sirina, y, sredina), (0.0, y, 0.0)),
+    )
+
+
+def podrazumevani_razmaci_sarki(visina, broj, gore=PODRAZUMEVANO_OD_IVICE_SARKE, dole=PODRAZUMEVANO_OD_IVICE_SARKE):
+    """Od gore, između osa nadole, pa do dole. Gore i dole su 100 mm, ostalo se deli na cele milimetre."""
+    from ankacad.core.korpus import jednaki_razmaci
+
+    broj = int(broj)
+    if broj < 2:
+        raise ValueError("Vrata imaju najmanje dve šarke.")
+    visina = int(round(float(visina)))
+    gore = int(round(float(gore)))
+    dole = int(round(float(dole)))
+    ostatak = visina - gore - dole
+    if ostatak < 0:
+        raise ValueError("Šarke ne staju u visinu vrata. Smanji rastojanje od gornje i donje ivice.")
+    return [gore] + jednaki_razmaci(ostatak, broj - 1) + [dole]
+
+
+def polozaji_iz_razmaka(razmaci):
+    """Ose šarki od donje ivice. Razmaci kreću od gornje ivice, šarka 1 je gore."""
+    razmaci = [int(round(float(vrednost))) for vrednost in (razmaci or [])]
+    if len(razmaci) < 3:
+        raise ValueError("Vrata imaju najmanje dve šarke.")
+    visina = sum(razmaci)
+    polozaji = []
+    z = visina
+    for razmak in razmaci[:-1]:
+        z -= razmak
+        polozaji.append(z)
+    polozaji.reverse()
+    return polozaji
+
+
+def polozaji_sarki(visina, broj, od_gore, od_dole):
+    """Ose šarki od donje ivice. Šarka 1 je gornja."""
+    return polozaji_iz_razmaka(podrazumevani_razmaci_sarki(visina, broj, od_gore, od_dole))
+
+
+def razmaci_sarki(polozaji):
+    return [polozaji[indeks + 1] - polozaji[indeks] for indeks in range(len(polozaji) - 1)]
+
+
+def centar_sarke_x(sirina, precnik, ivica, smer):
+    """Sredina rupe. Razdaljina od ivice meri se do rupe, ne do sredine."""
+    if str(smer or SMER_LEVA) == SMER_DESNA:
+        return float(sirina) - float(ivica) - float(precnik) / 2.0
+    return float(ivica) + float(precnik) / 2.0
+
+
+def proveri_sarke(sirina, visina, debljina, broj, precnik, dubina, ivica, razmaci):
+    precnik = float(precnik)
+    dubina = float(dubina)
+    ivica = float(ivica)
+    broj = int(broj)
+    if precnik <= 0 or dubina <= 0:
+        raise ValueError("Prečnik i dubina rupe šarke moraju biti veći od nule.")
+    if ivica < 0:
+        raise ValueError("Razdaljina rupe od ivice ne može biti negativna.")
+    if dubina >= float(debljina) - 0.01:
+        raise ValueError("Dubina rupe šarke mora biti manja od debljine vrata.")
+    if ivica + precnik > float(sirina) + 0.01:
+        raise ValueError("Rupa šarke ne staje u širinu vrata.")
+    razmaci = [int(round(float(vrednost))) for vrednost in (razmaci or [])]
+    if len(razmaci) != broj + 1:
+        raise ValueError("Broj rastojanja ne odgovara broju šarki.")
+    if any(vrednost < 0 for vrednost in razmaci):
+        raise ValueError("Rastojanje šarke ne može biti negativno.")
+    if any(abs(float(vrednost) - int(round(float(vrednost)))) > 0.01 for vrednost in razmaci):
+        raise ValueError("Rastojanja šarki moraju biti ceo broj.")
+    if sum(razmaci) != int(round(float(visina))):
+        raise ValueError("Zbir rastojanja šarki mora biti jednak visini vrata.")
+    polozaji = polozaji_iz_razmaka(razmaci)
+    poluprecnik = precnik / 2.0
+    if polozaji[0] - poluprecnik < -0.01 or polozaji[-1] + poluprecnik > float(visina) + 0.01:
+        raise ValueError("Rupa šarke ne staje u visinu vrata.")
+    if razmaci_sarki(polozaji) and min(razmaci_sarki(polozaji)) < precnik - 0.01:
+        raise ValueError("Šarke se preklapaju. Smanji broj šarki ili povećaj razmak.")
+    return polozaji
+
+
+def ucitaj_prikaz_otvaranja(putanja):
+    """Linije smera otvaranja su vidljive dok se ne sakriju u podešavanjima."""
+    if not putanja or not os.path.isfile(putanja):
+        return True
+    try:
+        with open(putanja, encoding="utf-8") as fajl:
+            podaci = json.load(fajl)
+    except Exception:
+        return True
+    if not isinstance(podaci, dict):
+        return True
+    return bool(podaci.get("prikaz", True))
+
+
+def sacuvaj_prikaz_otvaranja(putanja, prikaz):
+    folder = os.path.dirname(putanja)
+    if folder:
+        os.makedirs(folder, exist_ok=True)
+    with open(putanja, "w", encoding="utf-8") as fajl:
+        json.dump({"prikaz": bool(prikaz)}, fajl, ensure_ascii=False, indent=2)
+        fajl.write("\n")
+    return bool(prikaz)
